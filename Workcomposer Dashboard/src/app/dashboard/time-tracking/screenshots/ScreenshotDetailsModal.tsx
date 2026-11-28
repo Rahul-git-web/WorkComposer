@@ -4,12 +4,12 @@ import Image from "next/image";
 import { PiImage } from "react-icons/pi";
 import { LiaExternalLinkAltSolid } from "react-icons/lia";
 import { HiArrowUturnRight } from "react-icons/hi2";
-import { HiOutlineCalendar } from "react-icons/hi";
-import { HiOutlineLightningBolt } from "react-icons/hi";
+import { HiOutlineCalendar, HiOutlineLightningBolt } from "react-icons/hi";
 import { GoCpu } from "react-icons/go";
 import { MdOutlineSubtitles } from "react-icons/md";
-import { X, ChevronLeft, Clock, ChevronRight } from 'lucide-react';
+import { X, ChevronLeft, Clock, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
+import { resolveSafeTimezone } from "@/utils/appTimezone";
 
 type Props = {
     screenshot: any;
@@ -21,6 +21,12 @@ type Props = {
     timezone?: string | undefined;
 };
 
+function getActivityColor(score: number): string {
+    if (score < 40) return "#EF4444";
+    if (score < 70) return "#F59E0B";
+    return "#22C55E";
+}
+
 export default function ScreenshotDetailsModal({
     screenshot,
     currentIndex = 0,
@@ -30,17 +36,40 @@ export default function ScreenshotDetailsModal({
     onClose,
     timezone,
 }: Props) {
-
-    const [zoomed, setZoomed] = useState(false);
-    const [imageError, setImageError] = useState(false);
-    const [position, setPosition] = useState({
+    const shotKey = String(
+        screenshot?._id ||
+        screenshot?.id ||
+        screenshot?.imageUrl ||
+        screenshot?.capturedAt ||
+        ""
+    );
+    const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+    const [zoomState, setZoomState] = useState<{
+        shotKey: string;
+        active: boolean;
+        x: number;
+        y: number;
+    }>({
+        shotKey: "",
+        active: false,
         x: 50,
         y: 50,
     });
 
-    useEffect(() => {
-        setImageError(false);
-    }, [screenshot]);
+    const effectiveTimezone = resolveSafeTimezone(timezone);
+    const activityScore = Math.min(
+        100,
+        Math.max(0, Number(screenshot?.activityScore) || 0)
+    );
+    const hasImageUrl = Boolean(screenshot?.imageUrl);
+    const imageError = Boolean(
+        hasImageUrl && failedImageUrl === screenshot?.imageUrl
+    );
+    const zoomed = zoomState.shotKey === shotKey && zoomState.active;
+    const position =
+        zoomState.shotKey === shotKey
+            ? { x: zoomState.x, y: zoomState.y }
+            : { x: 50, y: 50 };
 
     const handleMouseMove = (
         e: React.MouseEvent<HTMLDivElement>
@@ -48,62 +77,62 @@ export default function ScreenshotDetailsModal({
         const { left, top, width, height } =
             e.currentTarget.getBoundingClientRect();
 
+        if (!width || !height) return;
+
         const x = ((e.clientX - left) / width) * 100;
         const y = ((e.clientY - top) / height) * 100;
 
-        setPosition({ x, y });
+        setZoomState({
+            shotKey,
+            active: hasImageUrl && !imageError,
+            x,
+            y,
+        });
     };
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === "ArrowLeft" && currentIndex > 0) {
+                e.preventDefault();
                 onPrevious();
-            }
-
-            if (e.key === "ArrowRight" && currentIndex < total - 1) {
+            } else if (e.key === "ArrowRight" && currentIndex < total - 1) {
+                e.preventDefault();
                 onNext();
-            }
-
-            if (e.key === "Escape") {
+            } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
                 onClose();
             }
         };
 
-        window.addEventListener("keydown", handleKeyDown);
-
+        window.addEventListener("keydown", handleKeyDown, true);
         return () => {
-            window.removeEventListener("keydown", handleKeyDown);
+            window.removeEventListener("keydown", handleKeyDown, true);
         };
     }, [currentIndex, total, onPrevious, onNext, onClose]);
 
     useEffect(() => {
+        const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
 
         return () => {
-            document.body.style.overflow = "auto";
-        }
-    }, [])
-
-    const getActivityColor = (score: number) => {
-        if (score < 40) return "#EF4444";
-        if (score < 70) return "#F59E0B";
-        return "#22C55E";
-    };
+            document.body.style.overflow = previousOverflow;
+        };
+    }, []);
 
     const formatScreenshotDate = () => {
+        const d = new Date(screenshot?.capturedAt);
+        if (isNaN(d.getTime())) return "--";
         try {
-            return new Date(
-                screenshot.capturedAt
-            ).toLocaleDateString("en-US", {
+            return d.toLocaleDateString("en-US", {
                 year: "numeric",
                 month: "long",
                 day: "numeric",
-                ...(timezone ? { timeZone: timezone } : {}),
+                timeZone: effectiveTimezone,
             });
         } catch {
-            return new Date(
-                screenshot.capturedAt
-            ).toLocaleDateString("en-US", {
+            return d.toLocaleDateString("en-US", {
                 year: "numeric",
                 month: "long",
                 day: "numeric",
@@ -112,235 +141,261 @@ export default function ScreenshotDetailsModal({
     };
 
     const formatScreenshotTime = () => {
+        const d = new Date(screenshot?.capturedAt);
+        if (isNaN(d.getTime())) return "--";
         try {
-            return new Date(
-                screenshot.capturedAt
-            ).toLocaleTimeString([], {
+            return d.toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",
-                ...(timezone ? { timeZone: timezone } : {}),
+                timeZone: effectiveTimezone,
             });
         } catch {
-            return new Date(
-                screenshot.capturedAt
-            ).toLocaleTimeString([], {
+            return d.toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",
             });
         }
     };
 
+    const handleOpenInNewTab = () => {
+        if (!screenshot?.imageUrl) return;
+        window.open(screenshot.imageUrl, "_blank", "noopener,noreferrer");
+    };
+
     return (
-        <>
-            <div role="dialog" className="relative z-50">
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
-                ></div>
+        <div role="dialog" aria-modal="true" aria-label="Screenshot Details" className="relative z-50">
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity" />
+            <div
+                onClick={onClose}
+                className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+            >
                 <div
-                    onClick={onClose}
-                    className="fixed inset-0 z-50 flex items-center justify-center p-2 overflow-y-auto">
-                    <div
-                        onClick={(e) =>
-                            e.stopPropagation()
-                        }
-                        className="w-full max-w-5xl transform overflow-hidden rounded-xl bg-white dark:bg-slate-800 border border-transparent dark:border-slate-700 shadow-2xl transition-all max-h-[98vh] flex flex-col">
-                        <div className="relative bg-gray-50 dark:bg-slate-900/60 border-b border-gray-200 dark:border-slate-700 px-4 py-2 flex justify-between items-center">
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center">
-                                <PiImage className="h-5 w-5 mr-2 text-indigo-600 dark:text-indigo-400" />
-                                Screenshot Details
-                            </h2>
-                            <div className="flex space-x-2">
-                                <button
-                                    onClick={() =>
-                                        window.open(screenshot.imageUrl, "_blank")
-                                    }
-                                    className="inline-flex items-center px-2 py-1 border border-gray-300 dark:border-slate-600 text-sm font-medium rounded-md text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-700 hover:bg-gray-50 dark:hover:bg-slate-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors" title="Open in new tab">
-                                    <LiaExternalLinkAltSolid className="w-4 h-4 mr-1.5" />
-                                    Open in new tab
-                                </button>
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-5xl max-h-[96vh] flex flex-col transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
+                >
+                    {/* Header */}
+                    <div className="shrink-0 bg-gray-50 dark:bg-[#1E293B] border-b border-gray-200 dark:border-[#22324D] px-4 py-2.5 flex justify-between items-center">
+                        <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center">
+                            <PiImage className="h-5 w-5 mr-2 text-indigo-600 dark:text-indigo-400" />
+                            Screenshot Details
+                        </h2>
+                        <div className="flex items-center space-x-2">
+                            <button
+                                type="button"
+                                disabled={!hasImageUrl}
+                                onClick={handleOpenInNewTab}
+                                className={`inline-flex items-center px-2.5 py-1 border border-gray-300 dark:border-[#22324D] text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 ${hasImageUrl
+                                    ? "cursor-pointer text-gray-700 dark:text-slate-100 bg-white dark:bg-[#0F172A] hover:bg-gray-100 dark:hover:bg-slate-800"
+                                    : "cursor-not-allowed opacity-50 text-gray-400 dark:text-slate-500 bg-gray-100 dark:bg-slate-800"
+                                    }`}
+                                title="Open in new tab"
+                            >
+                                <LiaExternalLinkAltSolid className="w-4 h-4 mr-1.5" />
+                                Open in new tab
+                            </button>
 
-                                <button
-                                    onClick={onClose}
-                                    className="inline-flex items-center px-2 py-1 border border-transparent text-sm font-medium rounded-md text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors" title="Close">
-                                    <X className="w-4 h-4 mr-1.5" />
-                                    Close
-                                </button>
-                            </div>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="cursor-pointer inline-flex items-center px-2.5 py-1 border border-transparent text-sm font-medium rounded-md text-gray-700 dark:text-slate-200 hover:bg-gray-200/80 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
+                                title="Close"
+                            >
+                                <X className="w-4 h-4 mr-1.5" />
+                                Close
+                            </button>
                         </div>
+                    </div>
 
-                        <div className="flex flex-col md:flex-row">
-                            <div className="md:w-2/3 flex flex-col">
-                                <div className="relative bg-gray-100 dark:bg-slate-900 border-b md:border-b-0 md:border-r border-gray-200 dark:border-slate-700 overflow-hidden">
-                                    <div
-                                        className="overflow-hidden cursor-zoom-in max-h-[85vh]"
-                                        onMouseEnter={() => setZoomed(true)}
-                                        onMouseLeave={() => setZoomed(false)}
-                                        onMouseMove={handleMouseMove}
-                                    >
-                                        {imageError || !screenshot?.imageUrl ? (
-                                            <div className="w-full h-80 flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-500">
-                                                <PiImage className="w-16 h-16 mb-2 opacity-50" />
-                                                <span className="text-sm">Screenshot preview unavailable</span>
-                                            </div>
-                                        ) : (
-                                            <Image
-                                                src={screenshot.imageUrl}
-                                                alt="Screenshot"
-                                                width={1200}
-                                                height={800}
-                                                unoptimized
-                                                onError={() => setImageError(true)}
-                                                className="w-full h-auto object-contain transition-transform duration-75"
-                                                style={{
-                                                    transformOrigin: `${position.x}% ${position.y}%`,
-                                                    transform: zoomed ? "scale(2)" : "scale(1)",
-                                                }}
-                                            />
+                    {/* Split Content */}
+                    <div className="flex flex-col md:flex-row min-h-0 flex-1 overflow-hidden">
+                        {/* Image & Navigation Column */}
+                        <div className="md:w-2/3 flex flex-col min-h-0 bg-gray-100 dark:bg-slate-950/60 border-b md:border-b-0 md:border-r border-gray-200 dark:border-[#22324D]">
+                            <div className="relative flex-1 min-h-0 overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-slate-950/60">
+                                <div
+                                    className="w-full h-full flex items-center justify-center overflow-hidden cursor-zoom-in max-h-[75vh] md:max-h-full"
+                                    onMouseEnter={() => {
+                                        if (hasImageUrl && !imageError) {
+                                            setZoomState((prev) => ({
+                                                shotKey,
+                                                active: true,
+                                                x: prev.shotKey === shotKey ? prev.x : 50,
+                                                y: prev.shotKey === shotKey ? prev.y : 50,
+                                            }));
+                                        }
+                                    }}
+                                    onMouseLeave={() =>
+                                        setZoomState({
+                                            shotKey,
+                                            active: false,
+                                            x: 50,
+                                            y: 50,
+                                        })
+                                    }
+                                    onMouseMove={handleMouseMove}
+                                >
+                                    {imageError || !hasImageUrl ? (
+                                        <div className="w-full h-80 flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-500">
+                                            <PiImage className="w-16 h-16 mb-2 opacity-50" />
+                                            <span className="text-sm">Screenshot preview unavailable</span>
+                                        </div>
+                                    ) : (
+                                        <Image
+                                            src={screenshot.imageUrl}
+                                            alt="Screenshot"
+                                            width={1200}
+                                            height={800}
+                                            unoptimized
+                                            onError={() =>
+                                                setFailedImageUrl(screenshot.imageUrl)
+                                            }
+                                            className="w-full max-h-[75vh] h-auto object-contain transition-transform duration-75"
+                                            style={{
+                                                transformOrigin: `${position.x}% ${position.y}%`,
+                                                transform: zoomed ? "scale(2)" : "scale(1)",
+                                            }}
+                                        />
+                                    )}
+                                </div>
+                            </div>
+
+                            {total > 1 && (
+                                <div className="shrink-0 flex justify-center items-center py-2 px-3 bg-gray-50 dark:bg-[#1E293B]/80 border-t border-gray-200 dark:border-[#22324D]">
+                                    <div className="flex items-center space-x-4">
+                                        {currentIndex > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={onPrevious}
+                                                className="cursor-pointer inline-flex items-center px-3 py-1 border border-gray-300 dark:border-[#22324D] rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-slate-100 bg-white dark:bg-[#0F172A] hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                                            >
+                                                <ChevronLeft className="w-5 h-5 mr-1.5" />
+                                                Previous
+                                            </button>
+                                        )}
+
+                                        <div className="text-xs text-gray-600 dark:text-slate-300 flex items-center">
+                                            <HiArrowUturnRight className="w-4 h-4 mr-1 text-indigo-500 dark:text-indigo-400" />
+                                            {currentIndex + 1} / {total} • Use arrow keys to navigate
+                                        </div>
+
+                                        {currentIndex < total - 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={onNext}
+                                                className="cursor-pointer inline-flex items-center px-3 py-1 border border-gray-300 dark:border-[#22324D] rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-slate-100 bg-white dark:bg-[#0F172A] hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                                            >
+                                                Next
+                                                <ChevronRight className="w-5 h-5 ml-1.5" />
+                                            </button>
                                         )}
                                     </div>
                                 </div>
+                            )}
+                        </div>
 
-                                {total > 1 && (
-                                    <div className="flex justify-center items-center py-1.5 bg-gray-50 dark:bg-slate-900/40 border-b border-gray-200 dark:border-slate-700">
-                                        <div className="flex items-center space-x-4">
-
-                                            {currentIndex > 0 && (
-                                                <button
-                                                    onClick={onPrevious}
-                                                    className="inline-flex items-center px-3 py-1 border border-gray-300 dark:border-slate-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-700 hover:bg-gray-50 dark:hover:bg-slate-600"
-                                                >
-                                                    <ChevronLeft className="w-5 h-5 mr-2" />
-                                                    Previous
-                                                </button>
-                                            )}
-
-                                            <div className="text-xs text-gray-500 dark:text-slate-400 flex items-center">
-                                                <HiArrowUturnRight className="w-4 h-4 mr-1 text-indigo-500" />
-                                                Use arrow keys to navigate
-                                            </div>
-
-                                            {currentIndex < total - 1 && (
-                                                <button
-                                                    onClick={onNext}
-                                                    className="inline-flex items-center px-3 py-1 border border-gray-300 dark:border-slate-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-700 hover:bg-gray-50 dark:hover:bg-slate-600"
-                                                >
-                                                    Next
-                                                    <ChevronRight className="w-5 h-5 ml-2" />
-                                                </button>
-                                            )}
-
-                                        </div>
-                                    </div>
-                                )}
+                        {/* Metadata Sidebar */}
+                        <div className="md:w-1/3 p-4 bg-white dark:bg-[#0F172A] overflow-y-auto">
+                            <div className="mb-3 pb-3 border-b border-gray-200 dark:border-[#22324D]">
+                                <div className="flex items-center mb-1">
+                                    <HiOutlineCalendar className="h-4 w-4 text-gray-500 dark:text-slate-400 mr-1.5 shrink-0" />
+                                    <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+                                        {formatScreenshotDate()}
+                                    </h3>
+                                </div>
+                                <div className="flex items-center">
+                                    <Clock className="h-4 w-4 text-gray-500 dark:text-slate-400 mr-1.5 shrink-0" />
+                                    <p className="text-sm text-gray-600 dark:text-slate-300 tabular-nums">
+                                        {formatScreenshotTime()}
+                                    </p>
+                                </div>
                             </div>
 
-                            <div className="md:w-1/3 p-3 bg-white dark:bg-slate-800 overflow-y-auto">
-                                <div className="mb-3 pb-2 border-b border-gray-200 dark:border-slate-700">
-                                    <div className="flex items-center mb-1">
-                                        <HiOutlineCalendar className="h-4 w-4 text-gray-500 dark:text-slate-400 mr-1.5" />
-                                        <h3 className="text-base font-semibold text-gray-900 dark:text-white">
-                                            {formatScreenshotDate()}
-                                        </h3>
-                                    </div>
-                                    <div className="flex items-center">
-                                        <Clock className="h-4 w-4 text-gray-500 dark:text-slate-400 mr-1.5" />
-                                        <p className="text-sm text-gray-600 dark:text-slate-300">
-                                            {formatScreenshotTime()}
-                                        </p>
+                            <div className="mb-3 pb-3 border-b border-gray-200 dark:border-[#22324D]">
+                                <div className="flex items-center mb-2">
+                                    <HiOutlineLightningBolt
+                                        className="h-4 w-4 mr-1.5 shrink-0"
+                                        style={{ color: getActivityColor(activityScore) }}
+                                    />
+                                    <div
+                                        className="text-sm font-medium tabular-nums"
+                                        style={{ color: getActivityColor(activityScore) }}
+                                    >
+                                        Activity Level:{" "}
+                                        <span className="font-bold">{activityScore}%</span>
                                     </div>
                                 </div>
 
-                                <div className="mb-3 pb-2 border-b border-gray-200 dark:border-slate-700">
-                                    <div className="flex items-center mb-2">
-                                        <HiOutlineLightningBolt className="h-4 w-4 mr-1.5 text-green-600 dark:text-green-400"
-                                            style={{
-                                                color: getActivityColor(
-                                                    screenshot.activityScore || 0
-                                                ),
-                                            }}
-                                        />
+                                <div className="w-full h-3 bg-gray-100 dark:bg-[#1E293B] rounded-full overflow-hidden shadow-inner">
+                                    <div
+                                        className="h-full rounded-full transition-all duration-500"
+                                        style={{
+                                            width: `${activityScore}%`,
+                                            backgroundColor: getActivityColor(activityScore),
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="text-xs text-gray-500 dark:text-slate-400 mt-1.5">
+                                    {activityScore < 40
+                                        ? "Low activity level"
+                                        : activityScore < 70
+                                            ? "Medium activity level"
+                                            : "High activity level"}
+                                </div>
+                            </div>
+
+                            <div className="mb-3 pb-3 border-b border-gray-200 dark:border-[#22324D]">
+                                <div className="flex items-center mb-2">
+                                    <GoCpu className="h-4 w-4 text-indigo-500 dark:text-indigo-400 mr-1.5 shrink-0" />
+                                    <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                        Application Used
+                                    </h3>
+                                </div>
+                                <div className="flex items-center p-2 bg-gray-50 dark:bg-[#1E293B]/70 border border-gray-200 dark:border-[#22324D] rounded-md shadow-2xs hover:bg-gray-100 dark:hover:bg-[#1E293B] transition-colors">
+                                    <div
+                                        className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-2"
+                                        style={{ backgroundColor: "rgba(79, 70, 229, 0.14)" }}
+                                    >
                                         <div
-                                            className="text-sm font-medium"
-                                            style={{
-                                                color: getActivityColor(
-                                                    screenshot.activityScore || 0
-                                                ),
-                                            }}
-                                        >
-                                            Activity Level:
-                                            <span className="font-bold">
-                                                {" "}
-                                                {screenshot.activityScore || 0}%
-                                            </span>
-                                        </div>
+                                            className="w-2 h-2 rounded-full"
+                                            style={{ backgroundColor: "rgb(79, 70, 229)" }}
+                                        />
                                     </div>
 
-                                    <div className="relative group">
-                                        <div className="w-full h-3 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden shadow-inner cursor-pointer">
-                                            <div
-                                                className="h-full rounded-full transition-all duration-500"
-                                                style={{
-                                                    width: `${screenshot.activityScore || 0}%`,
-                                                    backgroundColor: getActivityColor(
-                                                        screenshot.activityScore || 0
-                                                    ),
-                                                }}
-                                            ></div>
-                                        </div>
-                                    </div>
-
-                                    <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                                        {screenshot.activityScore < 40
-                                            ? "Low activity level"
-                                            : screenshot.activityScore < 70
-                                                ? "Medium activity level"
-                                                : "High activity level"}
+                                    <div className="grow min-w-0">
+                                        <span className="text-xs font-medium text-gray-800 dark:text-slate-100 truncate block">
+                                            {screenshot?.appName || "Unknown App"}
+                                        </span>
                                     </div>
                                 </div>
-                                <div className="mb-3 pb-2 border-b border-gray-200 dark:border-slate-700">
-                                    <div className="flex items-center mb-2">
-                                        <GoCpu className="h-4 w-4 text-indigo-500 dark:text-indigo-400 mr-1.5" />
-                                        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Application Used</h3>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <div className="flex items-center p-2 bg-gray-50 dark:bg-slate-900/60 border border-gray-200 dark:border-slate-700 rounded-md shadow-sm hover:bg-gray-100 dark:hover:bg-slate-900 transition-colors">
-                                            <div className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-2" style={{ backgroundColor: "rgba(79, 70, 229, 0.125)" }}>
-                                                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: "rgb(79, 70, 229)" }}></div>
-                                            </div>
+                            </div>
 
-                                            <div className="flex-grow min-w-0">
-                                                <span className="text-xs font-medium text-gray-800 dark:text-slate-200 truncate block">
-                                                    {screenshot.appName || "Unknown App"}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
+                            {/* Window Title */}
+                            <div className="pb-1">
+                                <div className="flex items-center mb-2">
+                                    <MdOutlineSubtitles className="h-4 w-4 text-indigo-500 dark:text-indigo-400 mr-1.5 shrink-0" />
+                                    <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                        Window Title
+                                    </h3>
                                 </div>
-
-                                {/* Window Title */}
-                                <div className="mb-3 pb-2 border-b border-gray-200 dark:border-slate-700">
-                                    <div className="flex items-center mb-2">
-                                        <MdOutlineSubtitles className="h-4 w-4 text-indigo-500 dark:text-indigo-400 mr-1.5" />
-                                        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-2">
-                                            Window Title
-                                        </h3>
+                                <div className="flex items-center p-2 bg-gray-50 dark:bg-[#1E293B]/70 border border-gray-200 dark:border-[#22324D] rounded-md shadow-2xs hover:bg-gray-100 dark:hover:bg-[#1E293B] transition-colors">
+                                    <div
+                                        className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-2"
+                                        style={{ backgroundColor: "rgba(79, 70, 229, 0.14)" }}
+                                    >
+                                        <div
+                                            className="w-2 h-2 rounded-full"
+                                            style={{ backgroundColor: "rgb(79, 70, 229)" }}
+                                        />
                                     </div>
-                                    <div className="space-y-2">
-                                        <div className="flex items-center p-2 bg-gray-50 dark:bg-slate-900/60 border border-gray-200 dark:border-slate-700 rounded-md shadow-sm hover:bg-gray-100 dark:hover:bg-slate-900 transition-colors">
-                                            <div className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mr-2" style={{ backgroundColor: "rgba(79, 70, 229, 0.125)" }}>
-                                                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: "rgb(79, 70, 229)" }}></div>
-                                            </div>
-                                            <p className="text-xs text-gray-600 dark:text-slate-300 break-words">
-                                                {screenshot.windowTitle || "No title"}
-                                            </p>
-                                        </div>
-                                    </div>
+                                    <p className="text-xs text-gray-700 dark:text-slate-200 break-words">
+                                        {screenshot?.windowTitle || "No title"}
+                                    </p>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-        </>
-
+        </div>
     );
 }

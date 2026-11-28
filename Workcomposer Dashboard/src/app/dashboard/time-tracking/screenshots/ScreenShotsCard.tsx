@@ -24,12 +24,18 @@ type Props = {
   users?: any[];
 };
 
-function TimelineImage({ src }: { src?: string }) {
+function TimelineImage({
+  src,
+  imageClassName = "object-cover transition-transform duration-200 group-hover:scale-105",
+}: {
+  src?: string;
+  imageClassName?: string;
+}) {
   const [error, setError] = useState(false);
   if (!src || error) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-gray-100 dark:bg-slate-900">
-        <Camera className="h-5 w-5 text-gray-300 dark:text-slate-600" />
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-500">
+        <Camera className="h-5 w-5 opacity-60" />
       </div>
     );
   }
@@ -40,7 +46,7 @@ function TimelineImage({ src }: { src?: string }) {
       fill
       unoptimized
       onError={() => setError(true)}
-      className="object-cover transition-transform duration-200 group-hover:scale-105"
+      className={imageClassName}
     />
   );
 }
@@ -790,12 +796,10 @@ export default function ScreenshotsCard({
                     {/* Screenshot Area */}
                     <div className="h-[140px] bg-gray-100 dark:bg-slate-900 overflow-hidden relative">
                       {latestShot?.imageUrl ? (
-                        <Image
+                        <TimelineImage
+                          key={latestShot.imageUrl}
                           src={latestShot.imageUrl}
-                          alt="Screenshot"
-                          fill
-                          className="object-cover"
-                          unoptimized
+                          imageClassName="object-cover"
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 dark:text-slate-500 gap-2">
@@ -813,7 +817,10 @@ export default function ScreenshotsCard({
 
                           <span>
                             {latestShot
-                              ? formatScreenshotTime(latestShot.capturedAt, user.reportTimezone || user.timezone)
+                              ? formatScreenshotTime(
+                                latestShot.capturedAt,
+                                user.reportTimezone || user.timezone || timezone
+                              )
                               : "--"}
                           </span>
                         </div>
@@ -827,7 +834,7 @@ export default function ScreenshotsCard({
                                   className="w-1 h-1.5 rounded-full"
                                   style={{
                                     backgroundColor: getActivityColor(
-                                      latestShot?.activityScore || 0
+                                      Number(latestShot?.activityScore) || 0
                                     ),
                                   }}
                                 />
@@ -839,12 +846,12 @@ export default function ScreenshotsCard({
                             className="font-medium"
                             style={{
                               color: getActivityColor(
-                                latestShot?.activityScore || 0
+                                Number(latestShot?.activityScore) || 0
                               ),
                             }}
                           >
                             {latestShot
-                              ? `${latestShot.activityScore || 0}%`
+                              ? `${Number(latestShot?.activityScore) || 0}%`
                               : "--"}
                           </span>
                         </div>
@@ -858,7 +865,8 @@ export default function ScreenshotsCard({
                         </span>
 
                         <button
-                          title='See all'
+                          type="button"
+                          title="See all"
                           disabled={!userShots.length}
                           onClick={() => {
                             setSelectedUser({
@@ -866,13 +874,14 @@ export default function ScreenshotsCard({
                               firstName: user.firstName,
                               lastName: user.lastName,
                               avatar: user.avatar,
+                              timezone: user.reportTimezone || user.timezone || timezone,
                               screenshots: userShots,
                             });
                             setShowModal(true);
                           }}
-                          className={`text-xs px-2 py-1 rounded-md ${userShots.length
-                            ? "bg-blue-200 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
-                            : "bg-gray-200 dark:bg-slate-800 text-gray-400 dark:text-slate-500 cursor-not-allowed"
+                          className={`text-xs font-semibold px-2.5 py-1 rounded-md transition ${userShots.length
+                            ? "cursor-pointer bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 dark:text-indigo-300 dark:border-indigo-800/60"
+                            : "bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500 cursor-not-allowed"
                             }`}
                         >
                           See all
@@ -1220,7 +1229,9 @@ export default function ScreenshotsCard({
       {
         showModal && selectedUser && (
           <ScreenshotModal
+            key={selectedUser.email}
             user={selectedUser}
+            timezone={selectedUser.timezone || timezone}
             onClose={() =>
               setShowModal(false)
             }
