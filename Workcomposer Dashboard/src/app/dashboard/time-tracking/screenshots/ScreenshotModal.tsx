@@ -39,10 +39,26 @@ type HourGroup = {
 
 const MAX_DOTS = 12;
 
-function getActivityColor(score: number): string {
-    if (score < 40) return "#EF4444";
-    if (score < 70) return "#F59E0B";
-    return "#22C55E";
+function getActivityMeta(score: number): {
+    textClass: string;
+    hex: string;
+} {
+    if (score < 40) {
+        return {
+            textClass: "text-red-700 dark:text-red-400",
+            hex: "#EF4444",
+        };
+    }
+    if (score < 70) {
+        return {
+            textClass: "text-amber-800 dark:text-amber-400",
+            hex: "#F59E0B",
+        };
+    }
+    return {
+        textClass: "text-emerald-700 dark:text-emerald-400",
+        hex: "#22C55E",
+    };
 }
 
 function getHourLabel(hour24: number): string {
@@ -306,10 +322,11 @@ export default function ScreenshotModal({
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-7xl transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
+                        style={{ maxHeight: "78vh" }}
+                        className="wc-screenshot-modal-shell w-full max-w-5xl flex flex-col transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
                     >
                         {/* MODAL HEADER */}
-                        <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#22324D] bg-gray-50/90 dark:bg-[#1E293B] px-5 py-3.5">
+                        <div className="shrink-0 sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] px-5 py-3.5">
                             <div className="flex min-w-0 items-center">
                                 {user.avatar?.trim() ? (
                                     <Image
@@ -345,7 +362,7 @@ export default function ScreenshotModal({
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="cursor-pointer rounded-full p-1.5 text-gray-500 dark:text-slate-300 transition-colors hover:bg-gray-200 dark:hover:bg-slate-700 hover:text-gray-800 dark:hover:text-white"
+                                className="cursor-pointer rounded-full p-1.5 text-gray-500 dark:text-slate-300 transition-colors hover:bg-gray-200 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-white"
                                 aria-label="Close dialog"
                             >
                                 <X className="h-5 w-5" />
@@ -353,8 +370,7 @@ export default function ScreenshotModal({
                         </div>
 
                         {/* MODAL CONTENT */}
-                        <div className="p-5 bg-gray-50/50 dark:bg-[#090F1D]/40">
-                            <div className="max-h-[72vh] overflow-y-auto overflow-x-hidden pr-1">
+                        <div className="wc-screenshot-modal-body flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 bg-white dark:bg-[#0F172A]">
                                 {hourGroups.length === 0 ? (
                                     <div className="flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-8 text-center">
                                         <Camera className="mb-2 h-8 w-8 text-gray-300 dark:text-slate-600" />
@@ -402,17 +418,17 @@ export default function ScreenshotModal({
                                                     className="min-w-0 overflow-hidden rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm"
                                                 >
                                                     {/* HOUR CONTROL BAR */}
-                                                    <div className="flex flex-wrap min-h-[56px] items-center justify-between gap-3 border-b border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] px-4 py-2.5">
+                                                    <div className="wc-screenshot-hour-bar flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] px-4 py-2.5">
                                                         {/* HOUR + DATE + ACTIVE TIMESTAMP PILLS */}
                                                         <div className="flex flex-wrap items-center gap-2">
-                                                            <div className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-400/30 bg-indigo-50 dark:bg-indigo-500/15 px-3 py-1.5">
-                                                                <span className="text-xs font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-200">
+                                                            <div className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/70 px-3 py-1.5">
+                                                                <span className="text-xs font-bold uppercase tracking-wide text-indigo-900 dark:text-indigo-200">
                                                                     {group.hourLabel}
                                                                 </span>
-                                                                <span className="text-indigo-400 dark:text-indigo-300/70">
+                                                                <span className="text-indigo-400 dark:text-indigo-300">
                                                                     •
                                                                 </span>
-                                                                <span className="text-xs font-medium text-indigo-700 dark:text-indigo-200">
+                                                                <span className="text-xs font-medium text-indigo-800 dark:text-indigo-200">
                                                                     {hasMultipleDays && hourActiveScreenshot
                                                                         ? formatDateInSafeTz(
                                                                             hourActiveScreenshot.capturedAt,
@@ -423,7 +439,7 @@ export default function ScreenshotModal({
                                                                 </span>
                                                             </div>
 
-                                                            <div className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-600/70 bg-white dark:bg-[#0F172A] px-2.5 py-1.5 shadow-2xs">
+                                                            <div className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 shadow-2xs">
                                                                 <span className="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">
                                                                     {hourActiveScreenshot
                                                                         ? formatTimeInSafeTz(
@@ -432,7 +448,7 @@ export default function ScreenshotModal({
                                                                         )
                                                                         : "--"}
                                                                 </span>
-                                                                <span className="text-[11px] font-medium text-gray-500 dark:text-slate-400 tabular-nums">
+                                                                <span className="text-[11px] font-medium text-gray-600 dark:text-slate-300 tabular-nums">
                                                                     ({total} shot{total !== 1 ? "s" : ""})
                                                                 </span>
                                                             </div>
@@ -451,7 +467,7 @@ export default function ScreenshotModal({
                                                                 }
                                                                 disabled={isFirst}
                                                                 className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-200 ${isFirst
-                                                                    ? "cursor-not-allowed border-gray-200/70 dark:border-slate-700/60 bg-gray-100 dark:bg-slate-800/70 text-gray-300 dark:text-slate-500"
+                                                                    ? "cursor-not-allowed border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-800 text-gray-300 dark:text-slate-500"
                                                                     : "cursor-pointer border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] text-gray-700 dark:text-slate-100 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white"
                                                                     }`}
                                                                 aria-label={`Previous screenshot for ${group.hourLabel} ${group.dateLabel}`}
@@ -477,14 +493,14 @@ export default function ScreenshotModal({
                                                                             aria-label={`Screenshot ${dotIdx + 1} of ${total} for ${group.hourLabel}`}
                                                                             className={`h-1.5 cursor-pointer rounded-full transition-all duration-200 ${isActive
                                                                                 ? "w-5 bg-indigo-600 dark:bg-indigo-400"
-                                                                                : "w-1.5 bg-gray-300 dark:bg-slate-600 hover:bg-gray-400 dark:hover:bg-slate-400"
+                                                                                : "w-1.5 bg-gray-200 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600"
                                                                                 }`}
                                                                         />
                                                                     );
                                                                 })}
                                                             </div>
 
-                                                            <span className="min-w-[42px] text-center text-xs font-medium text-gray-600 dark:text-slate-300 tabular-nums">
+                                                            <span className="wc-screenshot-counter text-center text-xs font-medium text-gray-600 dark:text-slate-300 tabular-nums">
                                                                 {hourIndex + 1} / {total}
                                                             </span>
 
@@ -499,7 +515,7 @@ export default function ScreenshotModal({
                                                                 }
                                                                 disabled={isLast}
                                                                 className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-200 ${isLast
-                                                                    ? "cursor-not-allowed border-gray-200/70 dark:border-slate-700/60 bg-gray-100 dark:bg-slate-800/70 text-gray-300 dark:text-slate-500"
+                                                                    ? "cursor-not-allowed border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-800 text-gray-300 dark:text-slate-500"
                                                                     : "cursor-pointer border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] text-gray-700 dark:text-slate-100 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white"
                                                                     }`}
                                                                 aria-label={`Next screenshot for ${group.hourLabel} ${group.dateLabel}`}
@@ -528,7 +544,7 @@ export default function ScreenshotModal({
                                                             ref={(el) => {
                                                                 rowRefs.current[group.key] = el;
                                                             }}
-                                                            className="relative flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden pb-1 scrollbar-hide"
+                                                            className="wc-screenshot-row relative flex min-w-0 gap-3 overflow-x-auto pb-1 scrollbar-hide"
                                                         >
                                                             {group.screenshots.map(
                                                                 (
@@ -544,6 +560,8 @@ export default function ScreenshotModal({
                                                                             Number(screenshot?.activityScore) || 0
                                                                         )
                                                                     );
+                                                                    const activity =
+                                                                        getActivityMeta(score);
                                                                     const shotKey = getScreenshotKey(
                                                                         screenshot,
                                                                         screenshotIndex
@@ -557,7 +575,7 @@ export default function ScreenshotModal({
                                                                                     `${group.key}:${screenshotIndex}`
                                                                                 ] = el;
                                                                             }}
-                                                                            className="w-[260px] flex-none"
+                                                                            className="w-64 shrink-0"
                                                                         >
                                                                             <button
                                                                                 type="button"
@@ -569,9 +587,9 @@ export default function ScreenshotModal({
                                                                                         true
                                                                                     )
                                                                                 }
-                                                                                className={`group block w-full cursor-pointer overflow-hidden rounded-lg border bg-white dark:bg-[#162235] text-left shadow-sm transition-all duration-200 ${isSelected
-                                                                                    ? "border-indigo-500 dark:border-indigo-400 shadow-md ring-2 ring-indigo-500/30 dark:ring-indigo-400/35"
-                                                                                    : "border-gray-200 dark:border-[#22324D] hover:border-indigo-300 dark:hover:border-indigo-500/60 hover:shadow-md"
+                                                                                className={`group block w-full cursor-pointer overflow-hidden rounded-lg border bg-white dark:bg-[#0F172A] text-left shadow-sm transition-all duration-200 ${isSelected
+                                                                                    ? "border-indigo-500 dark:border-indigo-400 border-2 shadow-md"
+                                                                                    : "border-gray-200 dark:border-[#22324D] hover:border-indigo-300 dark:hover:border-indigo-500 hover:shadow-md"
                                                                                     }`}
                                                                             >
                                                                                 <ModalThumbnail
@@ -585,7 +603,7 @@ export default function ScreenshotModal({
                                                                                 />
 
                                                                                 {/* SCREENSHOT INFO */}
-                                                                                <div className="border-t border-gray-100 dark:border-[#22324D] bg-gray-50/70 dark:bg-[#1E293B]/70 p-2.5">
+                                                                                <div className="border-t border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] p-2.5">
                                                                                     <div className="mb-1.5 flex items-center justify-between">
                                                                                         <div className="text-xs font-medium text-gray-800 dark:text-slate-100 tabular-nums">
                                                                                             {formatTimeInSafeTz(
@@ -595,16 +613,13 @@ export default function ScreenshotModal({
                                                                                         </div>
 
                                                                                         <div
-                                                                                            className="flex items-center gap-1 text-xs font-semibold tabular-nums"
-                                                                                            style={{
-                                                                                                color: getActivityColor(score),
-                                                                                            }}
+                                                                                            className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${activity.textClass}`}
                                                                                         >
                                                                                             <span
                                                                                                 className="h-1.5 w-1.5 rounded-full"
                                                                                                 style={{
                                                                                                     backgroundColor:
-                                                                                                        getActivityColor(score),
+                                                                                                        activity.hex,
                                                                                                 }}
                                                                                             />
                                                                                             {score}%
@@ -617,7 +632,7 @@ export default function ScreenshotModal({
                                                                                             style={{
                                                                                                 width: `${score}%`,
                                                                                                 backgroundColor:
-                                                                                                    getActivityColor(score),
+                                                                                                    activity.hex,
                                                                                             }}
                                                                                         />
                                                                                     </div>
@@ -634,7 +649,6 @@ export default function ScreenshotModal({
                                         })}
                                     </div>
                                 )}
-                            </div>
                         </div>
 
                         {/* SCREENSHOT DETAILS MODAL */}
@@ -678,8 +692,28 @@ export default function ScreenshotModal({
                 </div>
             </div>
 
-            {/* HIDDEN HORIZONTAL SCROLLBAR */}
+            {/* SCOPED MODAL CONSTRAINTS & HIDDEN HORIZONTAL SCROLLBAR */}
             <style jsx global>{`
+                .wc-screenshot-modal-shell {
+                    max-height: 78vh;
+                }
+
+                .wc-screenshot-modal-body {
+                    overflow-x: hidden;
+                }
+
+                .wc-screenshot-hour-bar {
+                    min-height: 56px;
+                }
+
+                .wc-screenshot-counter {
+                    min-width: 42px;
+                }
+
+                .wc-screenshot-row {
+                    overflow-y: hidden;
+                }
+
                 .scrollbar-hide {
                     -ms-overflow-style: none;
                     scrollbar-width: none;
