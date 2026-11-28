@@ -164,14 +164,15 @@ export default function ScreenshotDetailsModal({
 
     return (
         <div role="dialog" aria-modal="true" aria-label="Screenshot Details" className="relative z-50">
-            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity" />
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" />
             <div
                 onClick={onClose}
                 className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
             >
                 <div
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-5xl max-h-[96vh] flex flex-col transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
+                    style={{ maxHeight: "96vh" }}
+                    className="wc-details-shell w-full max-w-5xl flex flex-col transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
                 >
                     {/* Header */}
                     <div className="shrink-0 bg-gray-50 dark:bg-[#1E293B] border-b border-gray-200 dark:border-[#22324D] px-4 py-2.5 flex justify-between items-center">
@@ -197,7 +198,7 @@ export default function ScreenshotDetailsModal({
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="cursor-pointer inline-flex items-center px-2.5 py-1 border border-transparent text-sm font-medium rounded-md text-gray-700 dark:text-slate-200 hover:bg-gray-200/80 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
+                                className="cursor-pointer inline-flex items-center px-2.5 py-1 border border-transparent text-sm font-medium rounded-md text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
                                 title="Close"
                             >
                                 <X className="w-4 h-4 mr-1.5" />
@@ -209,10 +210,10 @@ export default function ScreenshotDetailsModal({
                     {/* Split Content */}
                     <div className="flex flex-col md:flex-row min-h-0 flex-1 overflow-hidden">
                         {/* Image & Navigation Column */}
-                        <div className="md:w-2/3 flex flex-col min-h-0 bg-gray-100 dark:bg-slate-950/60 border-b md:border-b-0 md:border-r border-gray-200 dark:border-[#22324D]">
-                            <div className="relative flex-1 min-h-0 overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-slate-950/60">
+                        <div className="wc-details-media-pane md:w-2/3 flex flex-col min-h-0 bg-gray-100 dark:bg-slate-900 border-b border-gray-200 dark:border-[#22324D]">
+                            <div className="relative flex-1 min-h-0 overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-slate-900">
                                 <div
-                                    className="w-full h-full flex items-center justify-center overflow-hidden cursor-zoom-in max-h-[75vh] md:max-h-full"
+                                    className="wc-details-zoom-viewport w-full h-full flex items-center justify-center overflow-hidden cursor-zoom-in"
                                     onMouseEnter={() => {
                                         if (hasImageUrl && !imageError) {
                                             setZoomState((prev) => ({
@@ -234,7 +235,7 @@ export default function ScreenshotDetailsModal({
                                     onMouseMove={handleMouseMove}
                                 >
                                     {imageError || !hasImageUrl ? (
-                                        <div className="w-full h-80 flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-500">
+                                        <div className="w-full h-64 flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-500">
                                             <PiImage className="w-16 h-16 mb-2 opacity-50" />
                                             <span className="text-sm">Screenshot preview unavailable</span>
                                         </div>
@@ -248,7 +249,7 @@ export default function ScreenshotDetailsModal({
                                             onError={() =>
                                                 setFailedImageUrl(screenshot.imageUrl)
                                             }
-                                            className="w-full max-h-[75vh] h-auto object-contain transition-transform duration-75"
+                                            className="wc-details-image w-full h-auto object-contain transition-transform duration-75"
                                             style={{
                                                 transformOrigin: `${position.x}% ${position.y}%`,
                                                 transform: zoomed ? "scale(2)" : "scale(1)",
@@ -259,7 +260,7 @@ export default function ScreenshotDetailsModal({
                             </div>
 
                             {total > 1 && (
-                                <div className="shrink-0 flex justify-center items-center py-2 px-3 bg-gray-50 dark:bg-[#1E293B]/80 border-t border-gray-200 dark:border-[#22324D]">
+                                <div className="shrink-0 flex justify-center items-center py-2 px-3 bg-gray-50 dark:bg-[#1E293B] border-t border-gray-200 dark:border-[#22324D]">
                                     <div className="flex items-center space-x-4">
                                         {currentIndex > 0 && (
                                             <button
@@ -272,7 +273,7 @@ export default function ScreenshotDetailsModal({
                                             </button>
                                         )}
 
-                                        <div className="text-xs text-gray-600 dark:text-slate-300 flex items-center">
+                                        <div className="text-xs font-medium text-gray-700 dark:text-slate-200 flex items-center tabular-nums">
                                             <HiArrowUturnRight className="w-4 h-4 mr-1 text-indigo-500 dark:text-indigo-400" />
                                             {currentIndex + 1} / {total} • Use arrow keys to navigate
                                         </div>
@@ -396,6 +397,29 @@ export default function ScreenshotDetailsModal({
                     </div>
                 </div>
             </div>
+
+            <style jsx global>{`
+                .wc-details-shell {
+                    max-height: 96vh;
+                }
+
+                .wc-details-zoom-viewport,
+                .wc-details-image {
+                    max-height: 75vh;
+                }
+
+                @media (min-width: 768px) {
+                    .wc-details-media-pane {
+                        border-bottom-width: 0;
+                        border-right-width: 1px;
+                        border-right-style: solid;
+                    }
+
+                    .wc-details-zoom-viewport {
+                        max-height: 100%;
+                    }
+                }
+            `}</style>
         </div>
     );
 }
