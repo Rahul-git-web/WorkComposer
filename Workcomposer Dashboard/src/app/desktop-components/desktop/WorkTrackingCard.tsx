@@ -2,6 +2,7 @@
 
 import { Clock } from "lucide-react";
 import { useTimer } from "@/context/TimerContext";
+import { useAppTimezone } from "@/hooks/useAppTimezone";
 import type { EffectiveTheme } from "./ThemeSelector";
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 
 export default function WorkTimeTrackingCard({ effectiveTheme = "dark" }: Props) {
     const { stats } = useTimer();
+    const workingTimezone = useAppTimezone();
 
     const formatTimer = (seconds: number) => {
         const total = Math.max(0, Math.floor(seconds));
@@ -69,13 +71,14 @@ export default function WorkTimeTrackingCard({ effectiveTheme = "dark" }: Props)
                     </div>
 
                     <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full truncate max-w-[175px] ${
                             isDark
                                 ? "bg-emerald-950/60 text-emerald-300 border border-emerald-800/50"
                                 : "bg-emerald-100 text-emerald-800"
                         }`}
+                        title={`Your working timezone: ${workingTimezone}`}
                     >
-                        TODAY
+                        TODAY • {workingTimezone}
                     </span>
                 </div>
 

@@ -156,6 +156,7 @@ export const updatePreferences = async (req, res) => {
         runValidators: true,
       },
     )
+      .populate("organization", "name timezone")
       .populate("reportTeam")
       .select("-password -refreshToken");
 

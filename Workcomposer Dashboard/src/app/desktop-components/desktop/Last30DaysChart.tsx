@@ -13,6 +13,7 @@ import CustomTooltip from "./CustomTooltip";
 import { useEffect, useState, useRef } from "react";
 import { CalendarDays, RefreshCw } from "lucide-react";
 import API from "@/api";
+import { useAppTimezone } from "@/hooks/useAppTimezone";
 import type { EffectiveTheme } from "./ThemeSelector";
 
 interface Props {
@@ -28,6 +29,7 @@ export default function Last30DaysChart({
     onManualRefresh,
     effectiveTheme = "dark",
 }: Props) {
+    const userTimezone = useAppTimezone();
     const [data, setData] = useState<{ day: string; work: number; break: number }[]>([]);
     const [loading, setLoading] = useState(false);
     const requestCountRef = useRef(0);
@@ -37,7 +39,9 @@ export default function Last30DaysChart({
         setLoading(true);
         const fetchChart = async () => {
             try {
-                const { data } = await API.get("/sessions/last-30-days-chart");
+                const { data } = await API.get("/sessions/last-30-days-chart", {
+                    params: { timezone: userTimezone },
+                });
                 if (requestId === requestCountRef.current && Array.isArray(data)) {
                     setData(data);
                 }
@@ -52,7 +56,7 @@ export default function Last30DaysChart({
         };
 
         fetchChart();
-    }, [refreshKey, setRefreshing]);
+    }, [refreshKey, setRefreshing, userTimezone]);
 
     const formatYAxis = (hours: number) => {
         if (hours === 0) return "0h";
@@ -91,8 +95,11 @@ export default function Last30DaysChart({
                         <h3 className={`text-sm font-bold ${isDark ? "text-white" : "text-gray-900"}`}>
                             Last 30 Days
                         </h3>
-                        <p className={`text-[11px] ${isDark ? "text-gray-400" : "text-gray-500"}`}>
-                            Daily breakdown
+                        <p
+                            className={`text-[11px] truncate max-w-[230px] ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                            title={`Daily breakdown in ${userTimezone}`}
+                        >
+                            Daily breakdown • {userTimezone}
                         </p>
                     </div>
                 </div>

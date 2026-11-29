@@ -32,6 +32,7 @@ import { resolveEffectiveAuthContext, normalizeId } from "../security/effectiveA
 import { canAccessOrganizationNotifications } from "../security/policyEvaluator.js";
 import { DECISION_CODES } from "../security/policyTypes.js";
 import { runTransaction } from "../db/transaction.js";
+import { isValidTimezone, normalizeTimezone } from "../utils/timezone.js";
 
 const EMAIL_DAY_MAP = {
   sun: 0,
@@ -164,12 +165,30 @@ export const updateOrganization = async (req, res) => {
     const { name, timezone } = req.body;
     const orgId = getCallerOrgId(req);
 
+    const updateFields = {};
+
+    if (name !== undefined) {
+      if (typeof name !== "string" || !name.trim()) {
+        return res.status(400).json({
+          message: "Organization name cannot be empty.",
+        });
+      }
+      updateFields.name = name.trim();
+    }
+
+    if (timezone !== undefined) {
+      if (typeof timezone !== "string" || !isValidTimezone(timezone)) {
+        return res.status(400).json({
+          message:
+            "Invalid timezone specified. Must be a valid IANA timezone identifier.",
+        });
+      }
+      updateFields.timezone = normalizeTimezone(timezone);
+    }
+
     const organization = await Organization.findByIdAndUpdate(
       orgId,
-      {
-        name,
-        timezone,
-      },
+      updateFields,
       {
         new: true,
         runValidators: true,

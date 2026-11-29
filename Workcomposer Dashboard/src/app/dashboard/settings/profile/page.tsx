@@ -61,7 +61,7 @@ export default function ProfilePage() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [avatarFile, setAvatarFile] = useState<File | null>(null);
 
-    const { refreshUser } = useDashboard();
+    const { user, refreshUser } = useDashboard();
 
     const isProfileDirty =
         profile.firstName !== initialProfile.firstName ||
@@ -103,6 +103,11 @@ export default function ProfilePage() {
                 )
         );
     }, [timezoneSearch, timezones]);
+
+    const effectiveWorkingTimezone =
+        preferences.reportTimezone === "Browser timezone"
+            ? browserTimezone
+            : preferences.reportTimezone;
 
     const timezoneDisplay =
         preferences.reportTimezone === "Browser timezone"
@@ -673,6 +678,19 @@ export default function ProfilePage() {
                                                 </ul>
                                             )}
                                         </div>
+                                        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                                            <span className="inline-flex items-center rounded-md border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 font-medium text-indigo-800 dark:text-indigo-200">
+                                                Your working timezone: {effectiveWorkingTimezone}
+                                            </span>
+                                            {user?.organization?.timezone && (
+                                                <span className="inline-flex items-center rounded-md border border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] px-2 py-0.5 font-medium text-gray-700 dark:text-slate-200">
+                                                    Organization timezone ({user.organization.name || "Org"}): {user.organization.timezone}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
+                                            Controls your personal Work Time, Hourly Breakdown charts, and reports independently of your organization&apos;s timezone.
+                                        </p>
                                     </div>
 
                                     <div className="pt-4 text-center">

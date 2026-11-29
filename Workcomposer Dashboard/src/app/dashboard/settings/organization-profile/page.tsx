@@ -2,6 +2,7 @@
 
 import { HiMiniPencilSquare } from "react-icons/hi2";
 import { TIMEZONES } from "@/constants/timezones";
+import { isValidTimezone, normalizeTimezone } from "@/utils/appTimezone";
 import { ChevronsUpDown, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
@@ -79,21 +80,48 @@ const OrganizationPage = () => {
 
     useUnsavedChangesWarning(isDirty);
 
+    const availableTimezones =
+        organization.timezone &&
+        isValidTimezone(organization.timezone) &&
+        !TIMEZONES.includes(organization.timezone)
+            ? [organization.timezone, ...TIMEZONES]
+            : TIMEZONES;
+
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        const matchedTimezone = availableTimezones.find(
+            (tz) => tz.toLowerCase() === timezoneSearch.trim().toLowerCase()
+        );
+        const candidateTimezone = matchedTimezone || organization.timezone;
+
+        if (!candidateTimezone || !isValidTimezone(candidateTimezone)) {
+            setTimezoneSearch(organization.timezone);
+            toast.error("Please select a valid timezone from the list.");
+            return;
+        }
+
+        const normalizedTimezone = normalizeTimezone(candidateTimezone);
 
         try {
             setSaving(true);
 
             await API.put("/organization", {
                 name: organization.name,
-                timezone: organization.timezone,
+                timezone: normalizedTimezone,
             });
+
+            setOrganization((prev) => ({
+                ...prev,
+                timezone: normalizedTimezone,
+            }));
 
             setInitialOrg({
                 name: organization.name,
-                timezone: organization.timezone,
+                timezone: normalizedTimezone,
             });
+
+            setTimezoneSearch(normalizedTimezone);
 
             await refreshUser();
 
@@ -117,6 +145,7 @@ const OrganizationPage = () => {
                 !timezoneRef.current.contains(e.target as Node)
             ) {
                 setTimezoneDropdownOpen(false);
+                setTimezoneSearch(organization.timezone);
             }
         };
 
@@ -127,9 +156,9 @@ const OrganizationPage = () => {
                 "mousedown",
                 handleClickOutside
             );
-    }, []);
+    }, [organization.timezone]);
 
-    const filteredTimezones = TIMEZONES.filter((timezone) =>
+    const filteredTimezones = availableTimezones.filter((timezone) =>
         timezone
             .toLowerCase()
             .includes(timezoneSearch.trim().toLowerCase())
@@ -297,7 +326,20 @@ const OrganizationPage = () => {
                             <div>
                                 <div>
                                     <label className="block text-sm font-medium text-wc-text">Timezone</label>
-                                    <div ref={timezoneRef} className="relative mt-2">
+                                    <div
+                                        ref={timezoneRef}
+                                        onBlur={(e) => {
+                                            if (
+                                                !timezoneRef.current?.contains(
+                                                    e.relatedTarget as Node
+                                                )
+                                            ) {
+                                                setTimezoneDropdownOpen(false);
+                                                setTimezoneSearch(organization.timezone);
+                                            }
+                                        }}
+                                        className="relative mt-2"
+                                    >
 
                                         <input
                                             type="text"

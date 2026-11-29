@@ -40,6 +40,11 @@ import { getAppleAuthUrl, getAppleUser } from "../utils/appleOAuth.js";
 import { userRepository } from "../db/repositories/user.repository.js";
 import { isPostgres } from "../db/index.js";
 import { getPrismaClient } from "../db/prisma.js";
+import {
+  DEFAULT_TIMEZONE,
+  isValidTimezone,
+  normalizeTimezone,
+} from "../utils/timezone.js";
 
 const REFRESH_GRACE_TTL_MS = 20 * 1000;
 const refreshRotationGraceCache = new Map();
@@ -172,6 +177,7 @@ export const registerUser = async (req, res) => {
       appleId,
       avatar,
       client,
+      timezone,
     } = req.body;
 
     if (client === "desktop") {
@@ -201,6 +207,8 @@ export const registerUser = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const verificationToken = crypto.randomBytes(32).toString("hex");
 
+
+
     const { user } = await runTransaction(async (tx) => {
       // Re-verify uniqueness inside ambient transaction
       const existingUserInTx = await User.findOne({
@@ -213,8 +221,22 @@ export const registerUser = async (req, res) => {
         throw err;
       }
 
+      const requestedTzCandidates = [
+        timezone,
+        req.headers?.["x-client-timezone"],
+        req.headers?.["X-Client-Timezone"],
+      ];
+      let initialOrgTimezone = DEFAULT_TIMEZONE;
+      for (const candidate of requestedTzCandidates) {
+        if (typeof candidate === "string" && isValidTimezone(candidate)) {
+          initialOrgTimezone = normalizeTimezone(candidate);
+          break;
+        }
+      }
+
       const organizationDoc = await Organization.create({
         name: organization,
+        timezone: initialOrgTimezone,
       });
 
       await createDefaultRoles(organizationDoc._id);
@@ -872,6 +894,8 @@ export const resendVerification = async (req, res) => {
     }
 
     const verificationToken = crypto.randomBytes(32).toString("hex");
+
+
 
     user.verificationToken = verificationToken;
     user.verificationTokenExpire = Date.now() + 24 * 60 * 60 * 1000;
