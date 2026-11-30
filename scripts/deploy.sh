@@ -53,8 +53,8 @@ export NVM_DIR="$HOME/.nvm"
 export NEXT_TELEMETRY_DISABLED=1
 
 REPO="$HOME/wc_project"
-BACKEND="$REPO/WorkComposer Backend"
-DASHBOARD="$REPO/Workcomposer Dashboard"
+BACKEND="$REPO/WorkComposer_Backend"
+DASHBOARD="$REPO/Workcomposer_Dashboard"
 step() { printf '\n--- %s\n' "$*"; }
 
 cd "$REPO"
@@ -75,7 +75,7 @@ changed() { [[ "$PREVIOUS" != "$COMMIT" ]] && ! git diff --quiet "$PREVIOUS" "$C
 step "Backend: dependencies, Prisma client, migrations"
 cd "$BACKEND"
 [[ -f .env ]] || { echo "Missing $BACKEND/.env" >&2; exit 1; }
-if changed "WorkComposer Backend/package-lock.json" || [[ ! -d node_modules ]]; then
+if changed "WorkComposer_Backend/package-lock.json" || [[ ! -d node_modules ]]; then
   npm ci --no-audit --no-fund --loglevel=error
 else
   echo "package-lock.json unchanged; skipping npm ci"
@@ -86,7 +86,7 @@ npx prisma migrate deploy 2>&1 | grep -v -E '^\s*$|pris\.ly|Prisma schema loaded
 step "Dashboard: dependencies and production build"
 cd "$DASHBOARD"
 [[ -f .env.production.local ]] || { echo "Missing $DASHBOARD/.env.production.local" >&2; exit 1; }
-if changed "Workcomposer Dashboard/package-lock.json" || [[ ! -d node_modules ]]; then
+if changed "Workcomposer_Dashboard/package-lock.json" || [[ ! -d node_modules ]]; then
   npm ci --no-audit --no-fund --loglevel=error
 else
   echo "package-lock.json unchanged; skipping npm ci"

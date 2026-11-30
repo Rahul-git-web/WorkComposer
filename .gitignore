@@ -65,4 +65,4 @@ playwright*.config.*
 **/test-results/
 **/coverage/
 /docs/
-WorkComposer Backend/docs/
+WorkComposer_Backend/docs/
