@@ -9,7 +9,7 @@ import React, {
     useMemo,
 } from "react";
 import API from "@/api";
-import socket from "@/socket/socket";
+import socket, { isPublicNonRedirectRoute } from "@/socket/socket";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type EffectiveTheme = "light" | "dark";
@@ -120,7 +120,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (typeof window === "undefined") return;
         const pathname = window.location?.pathname || "";
-        if (pathname.startsWith("/tracking-bar") || pathname.startsWith("/idle")) {
+        if (
+            pathname.startsWith("/tracking-bar") ||
+            pathname.startsWith("/idle") ||
+            isPublicNonRedirectRoute(pathname)
+        ) {
             return;
         }
 
@@ -213,10 +217,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
             }
         } catch {}
 
-        // Persist to backend preference store (skip secondary compact windows / unauthenticated Electron)
+        // Persist to backend preference store (skip secondary compact windows / public routes / unauthenticated Electron)
         if (typeof window !== "undefined") {
             const pathname = window.location?.pathname || "";
-            if (!pathname.startsWith("/tracking-bar") && !pathname.startsWith("/idle")) {
+            if (
+                !pathname.startsWith("/tracking-bar") &&
+                !pathname.startsWith("/idle") &&
+                !isPublicNonRedirectRoute(pathname)
+            ) {
                 if (window.electronAPI?.getToken) {
                     void window.electronAPI
                         .getToken()

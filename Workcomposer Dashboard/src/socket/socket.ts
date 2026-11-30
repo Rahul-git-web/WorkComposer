@@ -2,6 +2,37 @@
 
 import { io, Socket } from "socket.io-client";
 
+const PUBLIC_NON_REDIRECT_PREFIXES = [
+    "/docs",
+    "/developer-api",
+    "/authenticate",
+    "/accept-invite",
+    "/verify-email-change",
+];
+
+/**
+ * Returns true for public routes that should not trigger session-invalidation redirects,
+ * background authenticated theme fetches, or anonymous socket connections.
+ */
+export const isPublicNonRedirectRoute = (pathname?: string): boolean => {
+    if (!pathname) {
+        return false;
+    }
+
+    const normalized =
+        pathname.length > 1 && pathname.endsWith("/")
+            ? pathname.slice(0, -1)
+            : pathname;
+
+    if (normalized === "/") {
+        return true;
+    }
+
+    return PUBLIC_NON_REDIRECT_PREFIXES.some(
+        (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+    );
+};
+
 const socket: Socket = io(
     process.env.NEXT_PUBLIC_SOCKET_URL ||
         "http://localhost:5000",
@@ -80,6 +111,22 @@ export const reconnectSocketWithToken = async (explicitToken?: string) => {
 };
 
 export const initializeSocket = async () => {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    if (isPublicNonRedirectRoute(window.location?.pathname)) {
+        const hasStoredToken =
+            typeof localStorage !== "undefined" &&
+            Boolean(
+                localStorage.getItem("accessToken") ||
+                    localStorage.getItem("token")
+            );
+        if (!hasStoredToken) {
+            return;
+        }
+    }
+
     await reconnectSocketWithToken();
 };
 

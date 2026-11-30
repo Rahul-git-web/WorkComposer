@@ -3,7 +3,13 @@ import type {
     AxiosError,
     InternalAxiosRequestConfig,
 } from "axios";
-import { reconnectSocketWithToken, disconnectSocket } from "@/socket/socket";
+import {
+    reconnectSocketWithToken,
+    disconnectSocket,
+    isPublicNonRedirectRoute,
+} from "@/socket/socket";
+
+export { isPublicNonRedirectRoute };
 
 const API = axios.create({
     baseURL:
@@ -52,7 +58,9 @@ const isSecondaryElectronWindow = (pathname?: string): boolean => {
 const handleConfirmedSessionInvalidation = () => {
     disconnectSocket();
     inMemoryCsrfToken = null;
-    if (typeof window !== "undefined" && isSecondaryElectronWindow(window.location?.pathname)) {
+    const pathname =
+        typeof window !== "undefined" ? window.location?.pathname : undefined;
+    if (typeof window !== "undefined" && isSecondaryElectronWindow(pathname)) {
         return;
     }
     if (typeof localStorage !== "undefined") {
@@ -68,7 +76,10 @@ const handleConfirmedSessionInvalidation = () => {
                     isInvalidatingSession = false;
                 });
         }
-        if (window.location?.pathname !== "/authenticate/login") {
+        if (
+            !isPublicNonRedirectRoute(pathname) &&
+            pathname !== "/authenticate/login"
+        ) {
             window.location.href = "/authenticate/login";
         }
     }
