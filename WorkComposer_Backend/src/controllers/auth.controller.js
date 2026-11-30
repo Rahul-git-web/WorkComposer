@@ -877,7 +877,14 @@ export const verifyEmail = async (req, res) => {
 
 export const resendVerification = async (req, res) => {
   try {
-    const { email } = req.body;
+    const rawEmail = req.body?.email;
+    if (typeof rawEmail !== "string" || rawEmail.trim().length === 0) {
+      return res.status(400).json({
+        message: "Valid email is required",
+      });
+    }
+
+    const email = rawEmail.trim().toLowerCase();
 
     const user = await User.findOne({ email });
 
@@ -895,8 +902,6 @@ export const resendVerification = async (req, res) => {
 
     const verificationToken = crypto.randomBytes(32).toString("hex");
 
-
-
     user.verificationToken = verificationToken;
     user.verificationTokenExpire = Date.now() + 24 * 60 * 60 * 1000;
 
@@ -909,13 +914,18 @@ export const resendVerification = async (req, res) => {
       firstName: user.firstName,
     });
 
-    await sendEmail(user.email, "Verify your email", html);
+    await sendEmailTransport(user.email, "Verify your email", html);
 
-    res.json({
+    return res.json({
       message: "Verification email sent again",
     });
   } catch (err) {
-    res.status(500).json({
+    console.error(
+      "EMAIL DELIVERY ERROR (resendVerification):",
+      err?.statusCode || err?.status || "",
+      err?.message || err,
+    );
+    return res.status(500).json({
       message: "Server error",
     });
   }
