@@ -10,7 +10,7 @@ import {
 
 export default function HomePage() {
   const DESKTOP_DOWNLOAD_URL =
-    "https://github.com/Rahul-git-web/WorkComposer-Desktop/releases/download/v1.0.0/WorkComposer-Desktop-Setup-v1.0.0.exe";
+    "https://github.com/Rahul-git-web/WorkComposer/releases/download/WorkComposwe_Apk/WorkComposer.Setup.1.0.0.exe";
 
   const [elapsed, setElapsed] = useState(14 * 60 + 32);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -227,7 +227,7 @@ export default function HomePage() {
               </div>
 
               <p className="text-xs text-slate-500 pt-1">
-                v1.0.0 · 313 MB · Windows 10/11
+                v1.0.0 · 178.5 MB · Windows 10/11
               </p>
             </div>
 
@@ -537,7 +537,7 @@ export default function HomePage() {
             </div>
 
             <p className="text-xs text-slate-500 pt-4">
-              Windows 10/11 · 313 MB · macOS & Linux coming soon
+              Windows 10/11 · 178.5 MB · macOS & Linux coming soon
             </p>
           </div>
         </div>
