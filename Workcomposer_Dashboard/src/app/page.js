@@ -2,26 +2,201 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  CalendarClock,
+  Camera,
+  Check,
+  Clock,
+  Code2,
+  Coffee,
+  Download,
+  FolderKanban,
+  Globe2,
+  KeyRound,
+  Layers,
+  Menu,
+  Monitor,
+  Play,
+  ShieldCheck,
+  Square,
+  WifiOff,
+  X,
+} from "lucide-react";
 import {
   MobileResourcesAccordion,
   ResourcesMenu,
 } from "@/components/navigation/ResourcesMenu";
 
-export default function HomePage() {
-  const DESKTOP_DOWNLOAD_URL =
-    "https://github.com/Rahul-git-web/WorkComposer/releases/download/WorkComposwe_Apk/WorkComposer.Setup.1.0.0.exe";
+const DESKTOP_DOWNLOAD_URL =
+  "https://github.com/Rahul-git-web/WorkComposer/releases/download/WorkComposwe_Apk/WorkComposer.Setup.1.0.0.exe";
 
+const CAPABILITY_PILLARS = [
+  {
+    icon: Clock,
+    title: "Floating Tracking Bar",
+    detail: "Working · Break · Idle · Stopped across Automatic, Manual & Silent modes",
+  },
+  {
+    icon: Monitor,
+    title: "Zero-Extension Browser URLs",
+    detail: "Native BrowserUrlReader.exe & MacBrowserReader + 1-min activity buckets",
+  },
+  {
+    icon: Globe2,
+    title: "Organization + User Timezones",
+    detail: "Accurate zoned day, shift & 30-day report boundaries without drift",
+  },
+  {
+    icon: WifiOff,
+    title: "Cloud Sync & Offline Queues",
+    detail: "Real-time Socket.io updates + persistent telemetry & screenshot queues",
+  },
+];
+
+const FEATURE_CARDS = [
+  {
+    icon: Clock,
+    title: "Floating Tracking Bar & Modes",
+    desc: "Stay oriented with an always-on-top 410×42 bar showing Working, Break, Idle, and Stopped states across Automatic, Manual, and Silent modes — with /idle keep-or-discard prompts.",
+  },
+  {
+    icon: Camera,
+    title: "Blurred Screenshots & 1-Min Activity",
+    desc: "Set workspace capture cadence from 1 to 60 minutes (with optional randomization) and global blur levels — Off, Slightly Blurred, or Maximum — paired with 1-minute activity buckets.",
+  },
+  {
+    icon: Activity,
+    title: "Zero-Extension App & Browser URLs",
+    desc: "Compiled .NET 8 native readers capture active browser domains and foreground apps without extensions, normalizing hostnames per workspace and classifying Productive, Neutral, or Unproductive usage.",
+  },
+  {
+    icon: Globe2,
+    title: "Global Multi-Timezone Teams",
+    desc: "View the live Organization timezone clock alongside each member's personal working timezone. Backend reporting computes DST-safe zoned day bounds and merges overlapping intervals cleanly.",
+  },
+  {
+    icon: CalendarClock,
+    title: "Attendance, Manual Time & Email Reports",
+    desc: "Inspect clock-in/out attendance, daily and 30-day work charts, manager-approved manual time entries (up to 366 days lookback), CSV exports, and scheduled daily or weekly digests.",
+  },
+  {
+    icon: FolderKanban,
+    title: "Projects, Tasks & Multi-Manager RBAC",
+    desc: "Assign team- or user-scoped tasks with desktop task timers, configure multi-manager reporting visibility, and enforce Owner, Admin, Manager, and User privileges with 2FA and audit logs.",
+  },
+];
+
+const PRIVACY_BULLETS = [
+  "No keystroke text, clipboard contents, or passwords are ever recorded — only aggregate active-second timing counters",
+  "Screenshot capture frequency and blur strength are workspace-wide settings visible to every employee",
+  "Live IP & device location tracking (OpenStreetMap & Satellite) is off by default and strictly opt-in",
+  "Scoped tenant isolation, CSRF protection, and encrypted TLS/token storage across Web and Desktop",
+];
+
+const PRIVACY_ROWS = [
+  {
+    label: "Screenshot capture",
+    detail: "1–60 min cadence · optional randomization",
+    badge: "Workspace-wide",
+    active: true,
+  },
+  {
+    label: "Blur intensity",
+    detail: "Off · Slightly Blurred · Maximum Blurring",
+    badge: "Default: Blurred",
+    active: true,
+  },
+  {
+    label: "Inactivity detection",
+    detail: "1–60 min threshold · keep or discard /idle prompt",
+    badge: "Configurable",
+    active: true,
+  },
+  {
+    label: "Live location map",
+    detail: "LocationReader & IP city/ISP · clustered map view",
+    badge: "Off by default",
+    active: false,
+  },
+];
+
+const INTEGRATIONS = [
+  { name: "Jira", detail: "Issue & project sync", status: "Available" },
+  { name: "Asana", detail: "Task workflow sync", status: "Available" },
+  { name: "Slack", detail: "Workspace alerts & summaries", status: "Available" },
+  { name: "Keka HR", detail: "HR directory alignment", status: "Available" },
+  { name: "BambooHR", detail: "Employee profile sync", status: "Available" },
+  { name: "Cloudinary + Cloud Storage", detail: "TLS media · S3/GCS/Azure", status: "S3/GCS/Azure soon" },
+];
+
+const TRACKING_MODES = ["Automatic", "Manual", "Silent"];
+
+const STATUS_META = {
+  working: {
+    label: "Working",
+    dotClass: "bg-emerald-400 animate-pulse",
+    textClass: "text-emerald-400",
+    pillClass: "border-emerald-500/30 bg-emerald-950/50 text-emerald-300",
+  },
+  break: {
+    label: "On Break",
+    dotClass: "bg-amber-400",
+    textClass: "text-amber-300",
+    pillClass: "border-amber-500/30 bg-amber-950/50 text-amber-200",
+  },
+  stopped: {
+    label: "Stopped",
+    dotClass: "bg-slate-400",
+    textClass: "text-slate-400",
+    pillClass: "border-slate-700 bg-slate-900 text-slate-300",
+  },
+};
+
+function formatClockInZone(date, timeZone) {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(date);
+  } catch {
+    return "--:--";
+  }
+}
+
+export default function HomePage() {
   const [elapsed, setElapsed] = useState(14 * 60 + 32);
+  const [previewMode, setPreviewMode] = useState("Manual");
+  const [previewStatus, setPreviewStatus] = useState("working");
+  const [zoneClocks, setZoneClocks] = useState({
+    org: "01:22 PM",
+    user: "06:52 PM",
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
+    const syncClocks = () => {
+      const now = new Date();
+      setZoneClocks({
+        org: formatClockInZone(now, "Europe/London"),
+        user: formatClockInZone(now, "Asia/Kolkata"),
+      });
+    };
+
+    const initTimeout = window.setTimeout(syncClocks, 0);
     const interval = window.setInterval(() => {
-      setElapsed((value) => value + 1);
+      setElapsed((value) => (previewStatus === "working" ? value + 1 : value));
+      syncClocks();
     }, 1000);
 
-    return () => window.clearInterval(interval);
-  }, []);
+    return () => {
+      window.clearTimeout(initTimeout);
+      window.clearInterval(interval);
+    };
+  }, [previewStatus]);
 
   useEffect(() => {
     const items = document.querySelectorAll(".reveal");
@@ -52,6 +227,7 @@ export default function HomePage() {
   const minutes = String(Math.floor((elapsed % 3600) / 60)).padStart(2, "0");
   const seconds = String(elapsed % 60).padStart(2, "0");
   const timer = `${hours}:${minutes}:${seconds}`;
+  const statusInfo = STATUS_META[previewStatus];
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
@@ -65,7 +241,6 @@ export default function HomePage() {
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/60">
         <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {/* New Logo SVG */}
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-500 p-1.5 shadow-lg shadow-indigo-500/20">
               <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
                 <path
@@ -112,7 +287,11 @@ export default function HomePage() {
               className="md:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white transition cursor-pointer"
               aria-label="Toggle navigation menu"
             >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {mobileMenuOpen ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <Menu className="w-4 h-4" />
+              )}
             </button>
 
             <Link
@@ -169,6 +348,13 @@ export default function HomePage() {
               >
                 Docs
               </Link>
+              <Link
+                href="/developer-api/docs/api-quickstart"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-lg hover:bg-slate-900 hover:text-white transition"
+              >
+                Developer API
+              </Link>
             </div>
             <MobileResourcesAccordion onNavigate={() => setMobileMenuOpen(false)} />
           </div>
@@ -179,24 +365,24 @@ export default function HomePage() {
       <section className="relative z-10 pt-20 pb-24 border-b border-slate-800/40">
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-6 space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-800/50 text-indigo-300 text-xs font-semibold tracking-wide uppercase">
                 <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
-                DESKTOP APP · WINDOWS
+                DESKTOP AGENT + CLOUD WORKSPACE
               </div>
 
               <h1 className="text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
                 See where the day <br />
                 actually{" "}
-                <em className="italic bg-gradient-to-r from-indigo-400 to-blue-400 bg-clip-text text-transparent not-italic">
+                <span className="bg-gradient-to-r from-indigo-400 to-blue-400 bg-clip-text text-transparent">
                   goes.
-                </em>
+                </span>
               </h1>
 
               <p className="text-lg text-slate-400 max-w-xl leading-relaxed">
-                WorkComposer runs quietly in the background, logging focused
-                time, app usage, and idle gaps — so your team spends less time
-                reporting on work, and more time doing it.
+                WorkComposer pairs a lightweight Electron desktop tracker and
+                always-on-top Floating Bar with timezone-accurate team reports,
+                blurred screenshots, and zero-extension app &amp; URL context.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -205,68 +391,163 @@ export default function HomePage() {
                   download
                   className="px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-xl shadow-indigo-600/25 flex items-center gap-2.5"
                 >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M12 3v13m0 0l-5-5m5 5l5-5M4 21h16" />
-                  </svg>
+                  <Download className="w-4 h-4" />
                   Download for Windows
                 </a>
 
                 <a
                   href="#features"
-                  className="px-6 py-3.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 text-sm font-semibold transition"
+                  className="px-6 py-3.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white text-sm font-semibold transition"
                 >
                   See how it works
                 </a>
               </div>
 
               <p className="text-xs text-slate-500 pt-1">
-                v1.0.0 · 178.5 MB · Windows 10/11
+                v1.0.0 · 178.5 MB · Windows 10/11 · NSIS 64-bit
               </p>
             </div>
 
-            {/* Mockup Frame */}
-            <div className="lg:col-span-5 reveal">
-              <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl overflow-hidden p-6 space-y-6">
-                <div className="flex items-center gap-2 border-b border-slate-800 pb-4">
-                  <span className="w-3 h-3 rounded-full bg-rose-500/80" />
-                  <span className="w-3 h-3 rounded-full bg-amber-500/80" />
-                  <span className="w-3 h-3 rounded-full bg-emerald-500/80" />
-                  <span className="ml-auto text-xs text-slate-500 font-mono">
-                    WorkComposer Desktop
+            {/* Interactive Desktop + Floating Bar Preview */}
+            <div className="lg:col-span-6 reveal">
+              <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl overflow-hidden p-6 space-y-5">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-rose-500/80" />
+                    <span className="w-3 h-3 rounded-full bg-amber-500/80" />
+                    <span className="w-3 h-3 rounded-full bg-emerald-500/80" />
+                    <span className="ml-2 text-xs text-slate-400 font-mono">
+                      WorkComposer Desktop
+                    </span>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusInfo.pillClass}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
+                    {statusInfo.label}
                   </span>
                 </div>
 
-                <div className="space-y-3">
-                  <div className="h-2.5 bg-slate-800 rounded-full w-2/5" />
-                  <div className="h-2.5 bg-slate-800/60 rounded-full w-3/4" />
-                  <div className="h-2.5 bg-slate-800/40 rounded-full w-1/2" />
+                {/* Mode Switcher & Active Task */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                      Active Task
+                    </span>
+                    <span className="text-sm font-semibold text-white">
+                      Release v1.0 · Dashboard Telemetry Audit
+                    </span>
+                  </div>
+
+                  <div
+                    className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-1"
+                    role="group"
+                    aria-label="Tracking mode preview"
+                  >
+                    {TRACKING_MODES.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setPreviewMode(mode)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                          previewMode === mode
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Tracking Pill Widget */}
-                <div className="p-4 rounded-xl bg-slate-950/80 border border-indigo-900/40 flex items-center justify-between shadow-inner">
-                  <div className="flex items-center gap-3">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" />
+                {/* Organization vs User Working Timezone Row */}
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800/90 flex items-center justify-between">
                     <div>
-                      <span className="block text-xl font-mono font-bold text-white tracking-wider">
-                        {timer}
+                      <span className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                        Organization TZ
                       </span>
-                      <span className="text-xs text-emerald-400 font-medium">
-                        Focused Session
+                      <span className="text-xs font-medium text-slate-200">
+                        Europe/London
                       </span>
+                    </div>
+                    <span className="text-sm font-mono font-semibold text-indigo-300">
+                      {zoneClocks.org}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800/90 flex items-center justify-between">
+                    <div>
+                      <span className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                        Your Working TZ
+                      </span>
+                      <span className="text-xs font-medium text-slate-200">
+                        Asia/Kolkata
+                      </span>
+                    </div>
+                    <span className="text-sm font-mono font-semibold text-emerald-300">
+                      {zoneClocks.user}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Embedded Floating Tracking Bar Preview */}
+                <div className="p-4 rounded-xl bg-slate-950 border border-indigo-900/50 space-y-3 shadow-inner">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full ${statusInfo.dotClass}`}
+                      />
+                      <div>
+                        <span className="block text-2xl font-mono font-bold text-white tracking-wider">
+                          {timer}
+                        </span>
+                        <span className={`text-xs font-medium ${statusInfo.textClass}`}>
+                          {previewMode} Mode · {statusInfo.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewStatus((s) =>
+                            s === "working" ? "break" : "working",
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900 hover:border-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer"
+                      >
+                        {previewStatus === "working" ? (
+                          <>
+                            <Coffee className="w-3.5 h-3.5 text-amber-400" />
+                            Break
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5 text-emerald-400" />
+                            Resume
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPreviewStatus("stopped")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-900/50 bg-rose-950/40 hover:bg-rose-950/70 text-xs font-semibold text-rose-300 transition cursor-pointer"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                        Stop
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 h-6">
-                    <span className="w-1 bg-indigo-500 rounded-full h-full animate-bounce" />
-                    <span className="w-1 bg-indigo-400 rounded-full h-2/3 animate-bounce delay-100" />
-                    <span className="w-1 bg-indigo-600 rounded-full h-4/5 animate-bounce delay-200" />
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+                    <span>Floating Bar · Always-on-top 410×42</span>
+                    <span className="text-indigo-300">
+                      Socket.io synced · Offline queue ready
+                    </span>
                   </div>
                 </div>
               </div>
@@ -275,129 +556,70 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Stats Strip */}
-      <section className="border-b border-slate-800/40 bg-slate-950/50 py-12">
+      {/* Architecture Capability Strip */}
+      <section className="relative z-10 border-b border-slate-800/40 bg-slate-950/60 py-10">
         <div className="max-w-7xl mx-auto px-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            <div>
-              <b className="block text-3xl font-extrabold text-white font-mono">
-                4.2M+
-              </b>
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-                HOURS LOGGED
-              </span>
-            </div>
-            <div>
-              <b className="block text-3xl font-extrabold text-white font-mono">
-                180+
-              </b>
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-                COUNTRIES
-              </span>
-            </div>
-            <div>
-              <b className="block text-3xl font-extrabold text-white font-mono">
-                1.0.0
-              </b>
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-                CURRENT WINDOWS VERSION
-              </span>
-            </div>
-            <div>
-              <b className="block text-3xl font-extrabold text-white font-mono">
-                &lt;1%
-              </b>
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-                CPU AT IDLE
-              </span>
-            </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {CAPABILITY_PILLARS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="p-5 rounded-xl bg-slate-900/50 border border-slate-800/80 flex items-start gap-3.5"
+                >
+                  <div className="w-10 h-10 shrink-0 rounded-lg bg-indigo-950/80 border border-indigo-800/50 flex items-center justify-center text-indigo-400">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-white">
+                      {item.title}
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      {item.detail}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
       {/* Features Section */}
-      <section id="features" className="py-24 border-b border-slate-800/40">
+      <section id="features" className="relative z-10 py-24 border-b border-slate-800/40">
         <div className="max-w-7xl mx-auto px-6">
           <div className="max-w-2xl text-center mx-auto mb-16 reveal space-y-4">
             <span className="text-xs font-semibold text-indigo-400 tracking-wider uppercase bg-indigo-950/60 border border-indigo-800/40 px-3 py-1 rounded-full">
-              FEATURES
+              PLATFORM CAPABILITIES
             </span>
             <h2 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight">
               Everything a manager needs. <br />
               Nothing an employee resents.
             </h2>
             <p className="text-slate-400 leading-relaxed">
-              Configurable tracking that respects the difference between
-              &ldquo;watching work happen&rdquo; and &ldquo;watching
-              people.&rdquo;
+              Configurable desktop telemetry, multi-timezone attendance, and
+              role-scoped analytics built around transparency.
             </p>
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 reveal">
-            {[
-              {
-                title: "Screenshots, blurred by default",
-                desc: "Capture cadence and blur intensity are set per workspace — from off, to lightly softened, to fully obscured.",
-                icon: (
-                  <path d="M3 4h18v14H3zM8 21h8M12 18v3" strokeWidth="1.8" />
-                ),
-              },
-              {
-                title: "Idle & activity detection",
-                desc: "Mouse, keyboard, and window focus are sampled locally to tell real focus time from an open tab left running.",
-                icon: (
-                  <path
-                    d="M12 7v5l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                    strokeWidth="1.8"
-                  />
-                ),
-              },
-              {
-                title: "App & URL context",
-                desc: "See which apps and domains time was spent in, grouped by project and task — never keystrokes, never content.",
-                icon: <path d="M4 6h16M4 12h16M4 18h10" strokeWidth="1.8" />,
-              },
-              {
-                title: "Shift-aware scheduling",
-                desc: "Tracking can auto-start and stop with each person's shift, and pause itself for scheduled breaks.",
-                icon: (
-                  <path
-                    d="M3 9h18M8 3v3M16 3v3M3 4h18v16H3z"
-                    strokeWidth="1.8"
-                  />
-                ),
-              },
-              {
-                title: "Synced across every device",
-                desc: "Sign in once. Sessions, settings, and history follow across desktop installs without re-authenticating.",
-                icon: <path d="M4 2h16v20H4zM9 18h6" strokeWidth="1.8" />,
-              },
-              {
-                title: "A dashboard built for managers",
-                desc: "Roll individual sessions up into team and project views without digging through raw logs.",
-                icon: <path d="M3 17l6-6 4 4 8-8M13 6h8v8" strokeWidth="1.8" />,
-              },
-            ].map((f, i) => (
-              <div
-                key={i}
-                className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-900/90 transition group"
-              >
-                <div className="w-12 h-12 rounded-xl bg-indigo-950/80 border border-indigo-800/50 flex items-center justify-center text-indigo-400 mb-6 group-hover:scale-110 transition-transform">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    className="w-6 h-6"
-                  >
-                    {f.icon}
-                  </svg>
+            {FEATURE_CARDS.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div
+                  key={f.title}
+                  className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-900/90 transition group"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-indigo-950/80 border border-indigo-800/50 flex items-center justify-center text-indigo-400 mb-6 group-hover:scale-110 transition-transform">
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-lg font-bold text-white mb-2">{f.title}</h3>
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    {f.desc}
+                  </p>
                 </div>
-                <h3 className="text-lg font-bold text-white mb-2">{f.title}</h3>
-                <p className="text-sm text-slate-400 leading-relaxed">
-                  {f.desc}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -405,40 +627,32 @@ export default function HomePage() {
       {/* Privacy Section */}
       <section
         id="privacy"
-        className="py-24 border-b border-slate-800/40 bg-slate-950/30"
+        className="relative z-10 py-24 border-b border-slate-800/40 bg-slate-950/30"
       >
         <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6 space-y-6 reveal">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-800/40 text-emerald-300 text-xs font-semibold uppercase tracking-wider">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              TRANSPARENT MONITORING
+            </div>
+
             <h2 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-snug">
               Every setting here is visible to the person being tracked.
             </h2>
             <p className="text-slate-400 leading-relaxed">
-              WorkComposer&rsquo;s monitoring options live in a settings panel
-              every employee can open — not a hidden config file. What&rsquo;s
-              on is on, in plain view, for everyone.
+              WorkComposer&rsquo;s capture, blur, idle, and location policies
+              live in plain view inside the workspace — never hidden behind
+              silent flags.
             </p>
 
             <ul className="space-y-4 pt-2">
-              {[
-                "Screenshot blur strength is workspace-wide, not per-employee",
-                "Location tracking is off by default and opt-in per workspace",
-                "Tokens and screenshots are encrypted at rest and in transit",
-              ].map((item, i) => (
+              {PRIVACY_BULLETS.map((item) => (
                 <li
-                  key={i}
+                  key={item}
                   className="flex items-start gap-3 text-sm text-slate-300"
                 >
                   <span className="p-1 rounded-md bg-indigo-950 border border-indigo-800/50 text-indigo-400 mt-0.5">
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="3"
-                    >
-                      <path d="M20 6L9 17l-5-5" />
-                    </svg>
+                    <Check className="w-3.5 h-3.5" strokeWidth={3} />
                   </span>
                   {item}
                 </li>
@@ -448,49 +662,33 @@ export default function HomePage() {
 
           <div className="lg:col-span-6 reveal">
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 shadow-xl">
-              {[
-                {
-                  label: "Screenshot capture",
-                  detail: "Every 5 min, randomized ±20%",
-                  active: true,
-                },
-                {
-                  label: "Blur screenshots",
-                  detail: "Maximum blurring",
-                  active: true,
-                },
-                {
-                  label: "IP-based location",
-                  detail: "Workspace default: off",
-                  active: false,
-                },
-                {
-                  label: "Pause when inactive",
-                  detail: "After 3 minutes idle",
-                  active: true,
-                },
-              ].map((row, i) => (
+              {PRIVACY_ROWS.map((row) => (
                 <div
-                  key={i}
-                  className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between"
+                  key={row.label}
+                  className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between gap-4"
                 >
                   <div>
                     <span className="block text-sm font-semibold text-white">
                       {row.label}
                     </span>
-                    <span className="text-xs text-slate-500">{row.detail}</span>
+                    <span className="text-xs text-slate-400">{row.detail}</span>
                   </div>
-                  <span
-                    className={`w-10 h-6 rounded-full p-1 transition-colors ${
-                      row.active ? "bg-indigo-600" : "bg-slate-800"
-                    }`}
-                  >
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+                      {row.badge}
+                    </span>
                     <span
-                      className={`block w-4 h-4 rounded-full bg-white transition-transform ${
-                        row.active ? "translate-x-4" : "translate-x-0"
+                      className={`w-10 h-6 rounded-full p-1 transition-colors ${
+                        row.active ? "bg-indigo-600" : "bg-slate-800"
                       }`}
-                    />
-                  </span>
+                    >
+                      <span
+                        className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                          row.active ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -498,8 +696,86 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Integrations & Developer API Section */}
+      <section className="relative z-10 py-24 border-b border-slate-800/40">
+        <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-12 gap-10 items-stretch">
+          <div className="lg:col-span-7 p-8 rounded-2xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between space-y-6">
+            <div className="space-y-3">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                <Layers className="w-4 h-4" />
+                WORKSPACE INTEGRATIONS
+              </div>
+              <h2 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+                Connected to your project, HR &amp; storage stack.
+              </h2>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Synchronize external tasks, workforce rosters, team digests, and
+                screenshot storage right from Organization Settings.
+              </p>
+            </div>
+
+            <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {INTEGRATIONS.map((integration) => (
+                <div
+                  key={integration.name}
+                  className="p-4 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-white">
+                      {integration.name}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">{integration.detail}</p>
+                  <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                    {integration.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 p-8 rounded-2xl bg-gradient-to-b from-indigo-950/50 to-slate-900 border border-indigo-900/40 flex flex-col justify-between space-y-6">
+            <div className="space-y-3">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                <Code2 className="w-4 h-4" />
+                DEVELOPER API · /api/v1
+              </div>
+              <h3 className="text-2xl font-extrabold text-white tracking-tight">
+                Automate reporting with scoped API keys.
+              </h3>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Issue organization-scoped{" "}
+                <code className="text-indigo-300 font-mono">wc_...</code> Bearer
+                tokens under API Access, inspect live request audit logs, and
+                export projects, users, and attendance programmatically.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-slate-300 space-y-1.5 overflow-x-auto">
+              <div className="flex items-center gap-2 text-indigo-300">
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>GET /api/v1/projects</span>
+              </div>
+              <div className="text-slate-400">
+                Authorization: Bearer wc_&lt;64-hex&gt;
+              </div>
+            </div>
+
+            <div>
+              <Link
+                href="/developer-api/docs/api-quickstart"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-indigo-500/40 text-sm font-semibold text-white transition"
+              >
+                Explore Developer API
+                <ArrowRight className="w-4 h-4 text-indigo-400" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Download CTA Section */}
-      <section id="download" className="py-24">
+      <section id="download" className="relative z-10 py-24">
         <div className="max-w-4xl mx-auto px-6 text-center reveal">
           <div className="p-12 rounded-3xl bg-gradient-to-b from-indigo-950/60 to-slate-900 border border-indigo-900/40 shadow-2xl space-y-6">
             <h2 className="text-3xl md:text-4xl font-extrabold text-white">
@@ -517,16 +793,7 @@ export default function HomePage() {
                 download
                 className="px-8 py-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition shadow-xl shadow-indigo-600/30 flex items-center gap-4"
               >
-                <svg
-                  className="w-6 h-6"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                >
-                  <rect x="3" y="4" width="18" height="12" rx="1" />
-                  <path d="M8 20h8M12 16v4" />
-                </svg>
+                <Monitor className="w-6 h-6" />
                 <div className="text-left">
                   <b className="block text-base leading-none">Windows</b>
                   <span className="text-xs text-indigo-200">
@@ -537,14 +804,14 @@ export default function HomePage() {
             </div>
 
             <p className="text-xs text-slate-500 pt-4">
-              Windows 10/11 · 178.5 MB · macOS & Linux coming soon
+              Windows 10/11 · 178.5 MB · macOS &amp; Linux coming soon
             </p>
           </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/60 py-12 bg-slate-950">
+      <footer className="relative z-10 border-t border-slate-800/60 py-12 bg-slate-950">
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-indigo-600 to-blue-500 p-1">
@@ -566,7 +833,7 @@ export default function HomePage() {
             <span className="font-bold text-white font-mono">WorkComposer</span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-8 text-sm text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8 text-sm text-slate-400">
             <a href="#features" className="hover:text-white transition">
               Features
             </a>
@@ -578,6 +845,18 @@ export default function HomePage() {
             </a>
             <Link href="/docs" className="hover:text-white transition">
               Docs
+            </Link>
+            <Link
+              href="/developer-api/docs/api-quickstart"
+              className="hover:text-white transition"
+            >
+              Developer API
+            </Link>
+            <Link
+              href="/authenticate/login"
+              className="hover:text-white transition"
+            >
+              Sign in
             </Link>
           </div>
 
