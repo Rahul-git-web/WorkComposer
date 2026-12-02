@@ -35,83 +35,106 @@ const DESKTOP_DOWNLOAD_URL =
 const CAPABILITY_PILLARS = [
   {
     icon: Clock,
-    title: "Floating Tracking Bar",
+    title: "Smart Time Tracking",
     detail: "Working · Break · Idle · Stopped across Automatic, Manual & Silent modes",
   },
   {
-    icon: Monitor,
-    title: "Zero-Extension Browser URLs",
-    detail: "Native BrowserUrlReader.exe & MacBrowserReader + 1-min activity buckets",
+    icon: Activity,
+    title: "Overview & Reports",
+    detail: "Overview, Screenshots, Attendance & App/Web Usage analytics without guesswork",
   },
   {
     icon: Globe2,
     title: "Organization + User Timezones",
-    detail: "Accurate zoned day, shift & 30-day report boundaries without drift",
+    detail: "Accurate zoned day, shift & 30-day report boundaries across distributed teams",
   },
   {
     icon: WifiOff,
     title: "Cloud Sync & Offline Queues",
-    detail: "Real-time Socket.io updates + persistent telemetry & screenshot queues",
+    detail: "Real-time Socket.io sync + persistent telemetry & screenshot auto-sync",
   },
 ];
 
 const FEATURE_CARDS = [
   {
     icon: Clock,
-    title: "Floating Tracking Bar & Modes",
-    desc: "Stay oriented with an always-on-top 410×42 bar showing Working, Break, Idle, and Stopped states across Automatic, Manual, and Silent modes — with /idle keep-or-discard prompts.",
-  },
-  {
-    icon: Camera,
-    title: "Blurred Screenshots & 1-Min Activity",
-    desc: "Set workspace capture cadence from 1 to 60 minutes (with optional randomization) and global blur levels — Off, Slightly Blurred, or Maximum — paired with 1-minute activity buckets.",
+    title: "Smart Time Tracking & Floating Bar",
+    desc: "Switch effortlessly between Automatic, Manual, and Silent tracking modes with an always-on-top 410×42 Floating Bar, quick break toggles, and /idle keep-or-discard prompts.",
   },
   {
     icon: Activity,
-    title: "Zero-Extension App & Browser URLs",
-    desc: "Compiled .NET 8 native readers capture active browser domains and foreground apps without extensions, normalizing hostnames per workspace and classifying Productive, Neutral, or Unproductive usage.",
+    title: "App & Web Monitoring",
+    desc: "Compiled .NET 8 native readers capture foreground applications and active browser domains without fragile extensions, categorizing Productive, Neutral, and Unproductive insights.",
   },
   {
-    icon: Globe2,
-    title: "Global Multi-Timezone Teams",
-    desc: "View the live Organization timezone clock alongside each member's personal working timezone. Backend reporting computes DST-safe zoned day bounds and merges overlapping intervals cleanly.",
+    icon: Camera,
+    title: "Optional Blurred Screenshots",
+    desc: "Capture periodic screenshots across configurable intervals (1 to 60 minutes with optional randomization) and workspace-wide blur modes — Off, Slightly Blurred, or Maximum — paired with 1-minute activity levels.",
   },
   {
     icon: CalendarClock,
-    title: "Attendance, Manual Time & Email Reports",
-    desc: "Inspect clock-in/out attendance, daily and 30-day work charts, manager-approved manual time entries (up to 366 days lookback), CSV exports, and scheduled daily or weekly digests.",
+    title: "Attendance, Shifts & Multi-Timezone Reconciliation",
+    desc: "Track real-time clock-in/out attendance, breaks, and assigned shifts while keeping your Organization timezone clock distinct from each team member's personal working timezone.",
+  },
+  {
+    icon: WifiOff,
+    title: "Offline Auto-Sync",
+    desc: "Keep tracking reliably through unstable Wi-Fi or offline stretches. Session heartbeats and screenshots persist locally in durable encrypted queues and sync in order when connectivity returns.",
   },
   {
     icon: FolderKanban,
-    title: "Projects, Tasks & Multi-Manager RBAC",
-    desc: "Assign team- or user-scoped tasks with desktop task timers, configure multi-manager reporting visibility, and enforce Owner, Admin, Manager, and User privileges with 2FA and audit logs.",
+    title: "Projects, Tasks & Team Visibility",
+    desc: "Attribute tracked hours straight to team- or user-scoped projects and tasks from the Desktop client, approve manual time entries, and enforce Owner, Admin, Manager, and User privileges.",
+  },
+];
+
+const SOLUTIONS_CARDS = [
+  {
+    title: "Remote & Hybrid Teams",
+    desc: "Maintain cross-timezone clarity across distributed schedules with transparent rules instead of invasive surveillance.",
+    highlights: ["Cross-timezone tracking", "Live team attendance"],
+  },
+  {
+    title: "Software Development",
+    desc: "See how engineering hours distribute across repositories, tasks, and sprints without disrupting deep focus workflows.",
+    highlights: ["Task & project time", "Silent & Manual modes"],
+  },
+  {
+    title: "Creative & Digital Agencies",
+    desc: "Surface unbilled project hours and deliver verifiable session breakdowns so client invoices stay accurate.",
+    highlights: ["Proof of work", "Billing accuracy"],
+  },
+  {
+    title: "Professional Services",
+    desc: "Track hours by project, task, and team member, then convert approved timesheets into exportable CSV and digest reports.",
+    highlights: ["Manual time approvals", "Exportable reports"],
   },
 ];
 
 const PRIVACY_BULLETS = [
   "No keystroke text, clipboard contents, or passwords are ever recorded — only aggregate active-second timing counters",
-  "Screenshot capture frequency and blur strength are workspace-wide settings visible to every employee",
-  "Live IP & device location tracking (OpenStreetMap & Satellite) is off by default and strictly opt-in",
-  "Scoped tenant isolation, CSRF protection, and encrypted TLS/token storage across Web and Desktop",
+  "AES-256 server-side encryption on hosted screenshot storage, with configurable intervals and workspace-wide blur visible to every user",
+  "Granular Role-Based Access Control (Owner, Admin, Manager, User), per-role Two-Factor Authentication, and security audit logs",
+  "Live IP & device location tracking is off by default and strictly opt-in, alongside S3 / SFTP / cloud storage controls",
 ];
 
 const PRIVACY_ROWS = [
   {
     label: "Screenshot capture",
-    detail: "1–60 min cadence · optional randomization",
+    detail: "Optional per org/user · 1–60 min cadence · AES-256 encrypted",
     badge: "Workspace-wide",
     active: true,
   },
   {
-    label: "Blur intensity",
-    detail: "Off · Slightly Blurred · Maximum Blurring",
-    badge: "Default: Blurred",
+    label: "Blur & external storage",
+    detail: "Off · Slightly Blurred · Maximum · AWS S3 / SFTP options",
+    badge: "Pre-upload blur",
     active: true,
   },
   {
-    label: "Inactivity detection",
-    detail: "1–60 min threshold · keep or discard /idle prompt",
-    badge: "Configurable",
+    label: "Access, 2FA & audit logs",
+    detail: "Role-scoped privileges · 2FA enforcement · audit trail",
+    badge: "RBAC + 2FA",
     active: true,
   },
   {
@@ -122,16 +145,46 @@ const PRIVACY_ROWS = [
   },
 ];
 
-const INTEGRATIONS = [
-  { name: "Jira", detail: "Issue & project sync", status: "Available" },
-  { name: "Asana", detail: "Task workflow sync", status: "Available" },
-  { name: "Slack", detail: "Workspace alerts & summaries", status: "Available" },
-  { name: "Keka HR", detail: "HR directory alignment", status: "Available" },
-  { name: "BambooHR", detail: "Employee profile sync", status: "Available" },
-  { name: "Cloudinary + Cloud Storage", detail: "TLS media · S3/GCS/Azure", status: "S3/GCS/Azure soon" },
+const INTEGRATION_GROUPS = [
+  {
+    category: "Project Management",
+    tools: [
+      { name: "Jira", detail: "Issue & project sync", status: "Available" },
+      { name: "Asana", detail: "Task workflow sync", status: "Available" },
+    ],
+  },
+  {
+    category: "Communication",
+    tools: [
+      { name: "Slack", detail: "Workspace alerts & summaries", status: "Available" },
+    ],
+  },
+  {
+    category: "HR & Payroll",
+    tools: [
+      { name: "Keka HR", detail: "HR directory alignment", status: "Available" },
+      { name: "BambooHR", detail: "Employee profile sync", status: "Available" },
+    ],
+  },
+  {
+    category: "Storage",
+    tools: [
+      {
+        name: "Cloudinary + AWS S3 / SFTP",
+        detail: "Encrypted media · S3/GCS/Azure",
+        status: "External storage soon",
+      },
+    ],
+  },
 ];
 
 const TRACKING_MODES = ["Automatic", "Manual", "Silent"];
+
+const TRACKING_MODE_DESCRIPTIONS = {
+  Automatic: "Starts automatically on active input or shift windows — hands-off tracking.",
+  Manual: "Full user control to start, take breaks, switch tasks, and stop sessions.",
+  Silent: "Runs quietly from the system tray with a minimal on-screen footprint.",
+};
 
 const STATUS_META = {
   working: {
@@ -168,6 +221,7 @@ function formatClockInZone(date, timeZone) {
 }
 
 export default function HomePage() {
+  const [isLoading, setIsLoading] = useState(true);
   const [elapsed, setElapsed] = useState(14 * 60 + 32);
   const [previewMode, setPreviewMode] = useState("Manual");
   const [previewStatus, setPreviewStatus] = useState("working");
@@ -176,6 +230,14 @@ export default function HomePage() {
     user: "06:52 PM",
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const readyTimer = window.setTimeout(() => {
+      setIsLoading(false);
+    }, 280);
+
+    return () => window.clearTimeout(readyTimer);
+  }, []);
 
   useEffect(() => {
     const syncClocks = () => {
@@ -231,6 +293,16 @@ export default function HomePage() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
+      {/* Initial Hydration Loading Bar */}
+      <div
+        aria-hidden="true"
+        className={`fixed top-0 left-0 right-0 z-[60] h-0.5 pointer-events-none transition-opacity duration-300 ${
+          isLoading ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <div className="h-full w-full bg-gradient-to-r from-indigo-500 via-blue-400 to-indigo-500 animate-pulse" />
+      </div>
+
       {/* Background Glow Overlay */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-indigo-600/15 blur-[120px] rounded-full" />
@@ -371,18 +443,17 @@ export default function HomePage() {
                 DESKTOP AGENT + CLOUD WORKSPACE
               </div>
 
-              <h1 className="text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
-                See where the day <br />
-                actually{" "}
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
+                Automatic time tracking for{" "}
                 <span className="bg-gradient-to-r from-indigo-400 to-blue-400 bg-clip-text text-transparent">
-                  goes.
+                  smarter teams.
                 </span>
               </h1>
 
               <p className="text-lg text-slate-400 max-w-xl leading-relaxed">
-                WorkComposer pairs a lightweight Electron desktop tracker and
-                always-on-top Floating Bar with timezone-accurate team reports,
-                blurred screenshots, and zero-extension app &amp; URL context.
+                WorkComposer pairs an Electron desktop tracker and always-on-top
+                Floating Bar with timezone-accurate team reports, optional
+                blurred screenshots, and zero-extension app &amp; web monitoring.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -404,13 +475,32 @@ export default function HomePage() {
               </div>
 
               <p className="text-xs text-slate-500 pt-1">
-                v1.0.0 · 178.5 MB · Windows 10/11 · NSIS 64-bit
+                Start your 7-day free trial — no credit card required · Windows
+                10/11 v1.0.0 (178.5 MB)
               </p>
             </div>
 
             {/* Interactive Desktop + Floating Bar Preview */}
             <div className="lg:col-span-6 reveal">
               <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl overflow-hidden p-6 space-y-5">
+                {isLoading && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 z-20 p-6 space-y-5 bg-slate-900/95 pointer-events-none animate-pulse"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                      <div className="h-3.5 w-36 rounded bg-slate-800" />
+                      <div className="h-5 w-20 rounded-full bg-slate-800" />
+                    </div>
+                    <div className="h-10 w-full rounded-xl bg-slate-800/80" />
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div className="h-16 rounded-xl bg-slate-800/70" />
+                      <div className="h-16 rounded-xl bg-slate-800/70" />
+                    </div>
+                    <div className="h-24 rounded-xl bg-slate-800/80" />
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
                   <div className="flex items-center gap-2">
                     <span className="w-3 h-3 rounded-full bg-rose-500/80" />
@@ -429,36 +519,41 @@ export default function HomePage() {
                 </div>
 
                 {/* Mode Switcher & Active Task */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <span className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
-                      Active Task
-                    </span>
-                    <span className="text-sm font-semibold text-white">
-                      Release v1.0 · Dashboard Telemetry Audit
-                    </span>
-                  </div>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                        Active Task
+                      </span>
+                      <span className="text-sm font-semibold text-white">
+                        Release v1.0 · Dashboard Telemetry Audit
+                      </span>
+                    </div>
 
-                  <div
-                    className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-1"
-                    role="group"
-                    aria-label="Tracking mode preview"
-                  >
-                    {TRACKING_MODES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setPreviewMode(mode)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                          previewMode === mode
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    ))}
+                    <div
+                      className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-1"
+                      role="group"
+                      aria-label="Tracking mode preview"
+                    >
+                      {TRACKING_MODES.map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setPreviewMode(mode)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                            previewMode === mode
+                              ? "bg-indigo-600 text-white shadow-sm"
+                              : "text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  <p className="text-xs text-slate-400">
+                    {TRACKING_MODE_DESCRIPTIONS[previewMode]}
+                  </p>
                 </div>
 
                 {/* Organization vs User Working Timezone Row */}
@@ -585,46 +680,97 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Features Section */}
+      {/* Features & Solutions Section */}
       <section id="features" className="relative z-10 py-24 border-b border-slate-800/40">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="max-w-2xl text-center mx-auto mb-16 reveal space-y-4">
-            <span className="text-xs font-semibold text-indigo-400 tracking-wider uppercase bg-indigo-950/60 border border-indigo-800/40 px-3 py-1 rounded-full">
-              PLATFORM CAPABILITIES
-            </span>
-            <h2 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight">
-              Everything a manager needs. <br />
-              Nothing an employee resents.
-            </h2>
-            <p className="text-slate-400 leading-relaxed">
-              Configurable desktop telemetry, multi-timezone attendance, and
-              role-scoped analytics built around transparency.
-            </p>
+        <div className="max-w-7xl mx-auto px-6 space-y-16">
+          <div>
+            <div className="max-w-2xl text-center mx-auto mb-16 reveal space-y-4">
+              <span className="text-xs font-semibold text-indigo-400 tracking-wider uppercase bg-indigo-950/60 border border-indigo-800/40 px-3 py-1 rounded-full">
+                CORE FEATURES
+              </span>
+              <h2 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight">
+                Everything you need to manage your team.
+              </h2>
+              <p className="text-slate-400 leading-relaxed">
+                Comprehensive time tracking, optional screenshots, attendance,
+                and multi-timezone productivity analytics designed for modern
+                teams.
+              </p>
+            </div>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 reveal">
+              {FEATURE_CARDS.map((f) => {
+                const Icon = f.icon;
+                return (
+                  <div
+                    key={f.title}
+                    className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-900/90 transition group"
+                  >
+                    <div className="w-12 h-12 rounded-xl bg-indigo-950/80 border border-indigo-800/50 flex items-center justify-center text-indigo-400 mb-6 group-hover:scale-110 transition-transform">
+                      <Icon className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-lg font-bold text-white mb-2">{f.title}</h3>
+                    <p className="text-sm text-slate-400 leading-relaxed">
+                      {f.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 reveal">
-            {FEATURE_CARDS.map((f) => {
-              const Icon = f.icon;
-              return (
+          {/* Built For Your Team / Solutions Sub-Grid */}
+          <div className="pt-8 border-t border-slate-800/50 space-y-8 reveal">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <span className="text-xs font-semibold text-indigo-400 uppercase tracking-wider">
+                  SOLUTIONS · BUILT FOR YOUR INDUSTRY
+                </span>
+                <h3 className="text-2xl font-extrabold text-white tracking-tight mt-1">
+                  Adapts to remote, engineering, agency, and consulting teams.
+                </h3>
+              </div>
+              <Link
+                href="/docs"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-300 hover:text-indigo-200 transition"
+              >
+                Read workflow docs
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {SOLUTIONS_CARDS.map((solution) => (
                 <div
-                  key={f.title}
-                  className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-900/90 transition group"
+                  key={solution.title}
+                  className="p-6 rounded-2xl bg-slate-900/50 border border-slate-800/80 flex flex-col justify-between space-y-4"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-indigo-950/80 border border-indigo-800/50 flex items-center justify-center text-indigo-400 mb-6 group-hover:scale-110 transition-transform">
-                    <Icon className="w-6 h-6" />
+                  <div className="space-y-2">
+                    <h4 className="text-base font-bold text-white">
+                      {solution.title}
+                    </h4>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {solution.desc}
+                    </p>
                   </div>
-                  <h3 className="text-lg font-bold text-white mb-2">{f.title}</h3>
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    {f.desc}
-                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {solution.highlights.map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-2.5 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-800/40 text-[11px] font-medium text-indigo-300"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Privacy Section */}
+      {/* Privacy & Security Section */}
       <section
         id="privacy"
         className="relative z-10 py-24 border-b border-slate-800/40 bg-slate-950/30"
@@ -633,16 +779,16 @@ export default function HomePage() {
           <div className="lg:col-span-6 space-y-6 reveal">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-800/40 text-emerald-300 text-xs font-semibold uppercase tracking-wider">
               <ShieldCheck className="w-3.5 h-3.5" />
-              TRANSPARENT MONITORING
+              SECURITY &amp; TRANSPARENCY FIRST
             </div>
 
             <h2 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-snug">
-              Every setting here is visible to the person being tracked.
+              Every rule is visible. Your workspace data stays encrypted.
             </h2>
             <p className="text-slate-400 leading-relaxed">
-              WorkComposer&rsquo;s capture, blur, idle, and location policies
-              live in plain view inside the workspace — never hidden behind
-              silent flags.
+              WorkComposer keeps monitoring policies in plain view inside your
+              workspace — backed by AES-256 hosted screenshot encryption,
+              role-based 2FA, audit logs, and external S3/SFTP storage options.
             </p>
 
             <ul className="space-y-4 pt-2">
@@ -703,32 +849,47 @@ export default function HomePage() {
             <div className="space-y-3">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
                 <Layers className="w-4 h-4" />
-                WORKSPACE INTEGRATIONS
+                INTEGRATIONS
               </div>
               <h2 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
-                Connected to your project, HR &amp; storage stack.
+                Connects to the tools your team already uses.
               </h2>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Synchronize external tasks, workforce rosters, team digests, and
-                screenshot storage right from Organization Settings.
+                Link project management, team messaging, HR directories, and
+                cloud storage directly from Organization Settings without double
+                entry.
               </p>
             </div>
 
-            <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {INTEGRATIONS.map((integration) => (
+            <div className="grid sm:grid-cols-2 gap-4">
+              {INTEGRATION_GROUPS.map((group) => (
                 <div
-                  key={integration.name}
-                  className="p-4 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5"
+                  key={group.category}
+                  className="p-4 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-3"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-white">
-                      {integration.name}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400">{integration.detail}</p>
-                  <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
-                    {integration.status}
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+                    {group.category}
                   </span>
+                  <div className="space-y-2.5">
+                    {group.tools.map((tool) => (
+                      <div
+                        key={tool.name}
+                        className="flex items-start justify-between gap-2"
+                      >
+                        <div>
+                          <span className="block text-sm font-bold text-white">
+                            {tool.name}
+                          </span>
+                          <span className="text-xs text-slate-400">
+                            {tool.detail}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          {tool.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
@@ -811,56 +972,111 @@ export default function HomePage() {
       </section>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-slate-800/60 py-12 bg-slate-950">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-indigo-600 to-blue-500 p-1">
-              <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
-                <path
-                  d="M15 50 L35 75 L60 30"
-                  stroke="white"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M45 50 L65 75 L90 30"
-                  stroke="#93c5fd"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-              </svg>
+      <footer className="relative z-10 border-t border-slate-800/60 py-14 bg-slate-950">
+        <div className="max-w-7xl mx-auto px-6 space-y-10">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-12 gap-10">
+            <div className="lg:col-span-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-600 to-blue-500 p-1.5">
+                  <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
+                    <path
+                      d="M15 50 L35 75 L60 30"
+                      stroke="white"
+                      strokeWidth="14"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M45 50 L65 75 L90 30"
+                      stroke="#93c5fd"
+                      strokeWidth="14"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </div>
+                <span className="text-lg font-bold text-white font-mono">
+                  Work<span className="text-indigo-400">Composer</span>
+                </span>
+              </div>
+              <p className="text-sm text-slate-400 max-w-sm leading-relaxed">
+                Automatic time tracking, optional blurred screenshots, and
+                timezone-accurate team analytics built for transparent
+                workspaces.
+              </p>
             </div>
-            <span className="font-bold text-white font-mono">WorkComposer</span>
+
+            <div className="lg:col-span-2 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Product
+              </h3>
+              <ul className="space-y-2.5 text-sm text-slate-400">
+                <li>
+                  <a href="#features" className="hover:text-white transition">
+                    Features
+                  </a>
+                </li>
+                <li>
+                  <a href="#privacy" className="hover:text-white transition">
+                    Privacy &amp; Security
+                  </a>
+                </li>
+                <li>
+                  <a href="#download" className="hover:text-white transition">
+                    Download Windows
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-3 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Resources &amp; Docs
+              </h3>
+              <ul className="space-y-2.5 text-sm text-slate-400">
+                <li>
+                  <Link href="/docs" className="hover:text-white transition">
+                    User Docs
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/developer-api/docs/api-quickstart"
+                    className="hover:text-white transition"
+                  >
+                    Developer API
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Account
+              </h3>
+              <ul className="space-y-2.5 text-sm text-slate-400">
+                <li>
+                  <Link
+                    href="/authenticate/login"
+                    className="hover:text-white transition"
+                  >
+                    Sign in
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/authenticate/signup"
+                    className="hover:text-white transition"
+                  >
+                    Start Free Trial
+                  </Link>
+                </li>
+              </ul>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8 text-sm text-slate-400">
-            <a href="#features" className="hover:text-white transition">
-              Features
-            </a>
-            <a href="#privacy" className="hover:text-white transition">
-              Privacy
-            </a>
-            <a href="#download" className="hover:text-white transition">
-              Download
-            </a>
-            <Link href="/docs" className="hover:text-white transition">
-              Docs
-            </Link>
-            <Link
-              href="/developer-api/docs/api-quickstart"
-              className="hover:text-white transition"
-            >
-              Developer API
-            </Link>
-            <Link
-              href="/authenticate/login"
-              className="hover:text-white transition"
-            >
-              Sign in
-            </Link>
+          <div className="pt-8 border-t border-slate-800/60 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <span>© 2026 WorkComposer. All rights reserved.</span>
+            <span>Windows 10/11 · v1.0.0 Desktop Agent</span>
           </div>
-
-          <span className="text-xs text-slate-500">© 2026 WorkComposer</span>
         </div>
       </footer>
     </main>
