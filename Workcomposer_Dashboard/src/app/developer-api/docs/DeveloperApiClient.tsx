@@ -41,11 +41,14 @@ const METHOD_COLORS: Record<ApiEndpoint["method"], string> = {
 };
 
 function BrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
-  const boxClass = size === "sm" ? "w-7 h-7 rounded-lg p-1" : "w-9 h-9 rounded-xl p-1.5";
-  const textClass = size === "sm" ? "text-base" : "text-xl";
+  const boxClass =
+    size === "sm"
+      ? "w-7 h-7 rounded-lg p-1 shrink-0"
+      : "w-8 h-8 sm:w-9 sm:h-9 rounded-xl p-1.5 shrink-0";
+  const textClass = size === "sm" ? "text-base" : "text-lg sm:text-xl";
 
   return (
-    <Link href="/" className="flex items-center gap-3">
+    <Link href="/" className="flex items-center gap-2 sm:gap-3 min-w-0">
       <div
         className={`${boxClass} bg-gradient-to-tr from-indigo-600 to-blue-500 shadow-lg shadow-indigo-500/20`}
       >
@@ -66,7 +69,7 @@ function BrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
           />
         </svg>
       </div>
-      <span className={`${textClass} font-bold tracking-tight text-white font-mono`}>
+      <span className={`${textClass} font-bold tracking-tight text-white font-mono truncate`}>
         Work<span className="text-indigo-400">Composer</span>
       </span>
     </Link>
@@ -162,12 +165,12 @@ export default function DeveloperApiClient() {
 
       {/* Top Sticky Navbar */}
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/85 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="lg:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white transition cursor-pointer"
+              className="lg:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
               aria-label="Toggle API navigation"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -175,7 +178,7 @@ export default function DeveloperApiClient() {
             <BrandLogo />
           </div>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-400">
+          <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium text-slate-400">
             <Link href="/" className="hover:text-white transition-colors">
               Home
             </Link>
@@ -191,16 +194,16 @@ export default function DeveloperApiClient() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               href="/authenticate/login"
-              className="px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-sm font-semibold transition"
+              className="px-2.5 sm:px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition"
             >
               Sign in
             </Link>
             <Link
               href="/authenticate/signup"
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-md shadow-indigo-600/20"
+              className="px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition shadow-md shadow-indigo-600/20"
             >
               Sign up
             </Link>
@@ -238,9 +241,9 @@ export default function DeveloperApiClient() {
       )}
 
       {/* Main Content */}
-      <div className="relative z-10 max-w-7xl mx-auto px-6 py-10 lg:py-14 space-y-10">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 lg:py-14 space-y-10">
         {/* Hero & Sub-Nav Pills */}
-        <div className="rounded-3xl border border-slate-800/80 bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-7 md:p-10 shadow-2xl space-y-7">
+        <div className="rounded-3xl border border-slate-800/80 bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-6 sm:p-7 md:p-10 shadow-2xl space-y-7">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-800/50 text-indigo-300 text-xs font-semibold tracking-wide uppercase font-mono">
@@ -435,9 +438,9 @@ export default function DeveloperApiClient() {
               </div>
 
               <div className="grid md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-indigo-800/50 bg-indigo-950/20 p-5 space-y-2">
+                <div className="rounded-xl border border-indigo-800/50 bg-indigo-950/20 p-5 space-y-2 min-w-0">
                   <div className="flex items-center gap-2 text-sm font-semibold text-indigo-200">
-                    <KeyRound className="w-4 h-4 text-indigo-400" />
+                    <KeyRound className="w-4 h-4 text-indigo-400 shrink-0" />
                     API Key Auth (`/api/v1/*`)
                   </div>
                   <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
@@ -450,7 +453,7 @@ export default function DeveloperApiClient() {
                   </pre>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 space-y-2">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 space-y-2 min-w-0">
                   <div className="flex items-center gap-2 text-sm font-semibold text-white">
                     <Terminal className="w-4 h-4 text-slate-400" />
                     JWT Bearer & Session Auth (`/api/*`)
@@ -791,7 +794,7 @@ export default function DeveloperApiClient() {
 
       {/* Footer */}
       <footer className="relative z-10 border-t border-slate-800/60 py-12 bg-slate-950 mt-12">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <BrandLogo size="sm" />
 
           <div className="flex flex-wrap items-center justify-center gap-8 text-sm text-slate-400">

@@ -198,8 +198,7 @@ body {
 }
 
 body {
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
 }
 
 html:has(.wc-tracking-bar-shell),

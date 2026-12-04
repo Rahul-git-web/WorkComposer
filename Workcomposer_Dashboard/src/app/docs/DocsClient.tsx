@@ -23,11 +23,14 @@ import {
 } from "./docsData";
 
 function BrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
-  const boxClass = size === "sm" ? "w-7 h-7 rounded-lg p-1" : "w-9 h-9 rounded-xl p-1.5";
-  const textClass = size === "sm" ? "text-base" : "text-xl";
+  const boxClass =
+    size === "sm"
+      ? "w-7 h-7 rounded-lg p-1 shrink-0"
+      : "w-8 h-8 sm:w-9 sm:h-9 rounded-xl p-1.5 shrink-0";
+  const textClass = size === "sm" ? "text-base" : "text-lg sm:text-xl";
 
   return (
-    <Link href="/" className="flex items-center gap-3 group">
+    <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
       <div
         className={`${boxClass} bg-gradient-to-tr from-indigo-600 to-blue-500 shadow-lg shadow-indigo-500/20`}
       >
@@ -48,7 +51,7 @@ function BrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
           />
         </svg>
       </div>
-      <span className={`${textClass} font-bold tracking-tight text-white font-mono`}>
+      <span className={`${textClass} font-bold tracking-tight text-white font-mono truncate`}>
         Work<span className="text-indigo-400">Composer</span>
       </span>
     </Link>
@@ -201,12 +204,12 @@ export default function DocsClient() {
 
       {/* Top Sticky Navbar */}
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/85 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileTocOpen((prev) => !prev)}
-              className="lg:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-700 transition cursor-pointer"
+              className="lg:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-700 transition cursor-pointer shrink-0"
               aria-label="Toggle documentation navigation"
             >
               {mobileTocOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -214,7 +217,7 @@ export default function DocsClient() {
             <BrandLogo />
           </div>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-400">
+          <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium text-slate-400">
             <Link href="/" className="hover:text-white transition-colors">
               Home
             </Link>
@@ -233,16 +236,16 @@ export default function DocsClient() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               href="/authenticate/login"
-              className="px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-sm font-semibold transition"
+              className="px-2.5 sm:px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition"
             >
               Sign in
             </Link>
             <Link
               href="/authenticate/signup"
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-md shadow-indigo-600/20"
+              className="px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition shadow-md shadow-indigo-600/20"
             >
               Sign up
             </Link>
@@ -302,9 +305,9 @@ export default function DocsClient() {
       )}
 
       {/* Main Layout */}
-      <div className="relative z-10 max-w-7xl mx-auto px-6 py-12 lg:py-16">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 lg:py-16">
         {/* Hero Intro Banner */}
-        <div className="mb-12 rounded-3xl border border-slate-800/80 bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-8 md:p-10 shadow-2xl">
+        <div className="mb-12 rounded-3xl border border-slate-800/80 bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-6 sm:p-8 md:p-10 shadow-2xl">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-800/50 text-indigo-300 text-xs font-semibold tracking-wide uppercase">

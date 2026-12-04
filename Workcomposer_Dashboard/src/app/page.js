@@ -292,7 +292,7 @@ export default function HomePage() {
   const statusInfo = STATUS_META[previewStatus];
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
+    <main className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white overflow-x-clip">
       {/* Initial Hydration Loading Bar */}
       <div
         aria-hidden="true"
@@ -304,16 +304,16 @@ export default function HomePage() {
       </div>
 
       {/* Background Glow Overlay */}
-      <div className="fixed inset-0 pointer-events-none z-0">
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-indigo-600/15 blur-[120px] rounded-full" />
         <div className="absolute top-1/3 left-1/4 w-[500px] h-[500px] bg-blue-600/10 blur-[150px] rounded-full" />
       </div>
 
       {/* Navigation */}
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/60">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-500 p-1.5 shadow-lg shadow-indigo-500/20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-500 p-1.5 shadow-lg shadow-indigo-500/20">
               <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
                 <path
                   d="M15 50 L35 75 L60 30"
@@ -331,12 +331,12 @@ export default function HomePage() {
                 />
               </svg>
             </div>
-            <span className="text-xl font-bold tracking-tight text-white font-mono">
+            <span className="text-lg sm:text-xl font-bold tracking-tight text-white font-mono truncate">
               Work<span className="text-indigo-400">Composer</span>
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-400">
+          <nav className="hidden lg:flex items-center gap-7 xl:gap-8 text-sm font-medium text-slate-400">
             <a href="#features" className="hover:text-white transition-colors">
               Features
             </a>
@@ -352,11 +352,11 @@ export default function HomePage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="md:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white transition cursor-pointer"
+              className="lg:hidden p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? (
@@ -368,21 +368,21 @@ export default function HomePage() {
 
             <Link
               href="/docs"
-              className="md:hidden px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-sm font-medium transition"
+              className="hidden sm:inline-flex lg:hidden px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-sm font-medium whitespace-nowrap shrink-0 transition"
             >
               Docs
             </Link>
 
             <Link
               href="/authenticate/login"
-              className="px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-sm font-semibold transition"
+              className="px-2.5 sm:px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-900 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition"
             >
               Sign in
             </Link>
 
             <Link
               href="/authenticate/signup"
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-md shadow-indigo-600/20"
+              className="px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition shadow-md shadow-indigo-600/20"
             >
               Sign up
             </Link>
@@ -390,7 +390,7 @@ export default function HomePage() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-800/70 bg-slate-950/95 px-6 py-4 space-y-3">
+          <div className="lg:hidden border-t border-slate-800/70 bg-slate-950/95 px-4 sm:px-6 py-4 space-y-3">
             <div className="flex flex-col space-y-2 text-sm font-medium text-slate-300">
               <a
                 href="#features"
@@ -434,10 +434,10 @@ export default function HomePage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative z-10 pt-20 pb-24 border-b border-slate-800/40">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="grid lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-6 space-y-6">
+      <section className="relative z-10 pt-14 sm:pt-20 pb-20 sm:pb-24 border-b border-slate-800/40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-6 space-y-6 min-w-0">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-800/50 text-indigo-300 text-xs font-semibold tracking-wide uppercase">
                 <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
                 DESKTOP AGENT + CLOUD WORKSPACE
@@ -481,7 +481,7 @@ export default function HomePage() {
             </div>
 
             {/* Interactive Desktop + Floating Bar Preview */}
-            <div className="lg:col-span-6 reveal">
+            <div className="lg:col-span-6 reveal min-w-0">
               <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl overflow-hidden p-6 space-y-5">
                 {isLoading && (
                   <div
@@ -653,7 +653,7 @@ export default function HomePage() {
 
       {/* Architecture Capability Strip */}
       <section className="relative z-10 border-b border-slate-800/40 bg-slate-950/60 py-10">
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {CAPABILITY_PILLARS.map((item) => {
               const Icon = item.icon;
@@ -681,8 +681,8 @@ export default function HomePage() {
       </section>
 
       {/* Features & Solutions Section */}
-      <section id="features" className="relative z-10 py-24 border-b border-slate-800/40">
-        <div className="max-w-7xl mx-auto px-6 space-y-16">
+      <section id="features" className="relative z-10 py-20 sm:py-24 border-b border-slate-800/40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-16">
           <div>
             <div className="max-w-2xl text-center mx-auto mb-16 reveal space-y-4">
               <span className="text-xs font-semibold text-indigo-400 tracking-wider uppercase bg-indigo-950/60 border border-indigo-800/40 px-3 py-1 rounded-full">
@@ -773,10 +773,10 @@ export default function HomePage() {
       {/* Privacy & Security Section */}
       <section
         id="privacy"
-        className="relative z-10 py-24 border-b border-slate-800/40 bg-slate-950/30"
+        className="relative z-10 py-20 sm:py-24 border-b border-slate-800/40 bg-slate-950/30"
       >
-        <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-6 space-y-6 reveal">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="lg:col-span-6 space-y-6 reveal min-w-0">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-800/40 text-emerald-300 text-xs font-semibold uppercase tracking-wider">
               <ShieldCheck className="w-3.5 h-3.5" />
               SECURITY &amp; TRANSPARENCY FIRST
@@ -806,7 +806,7 @@ export default function HomePage() {
             </ul>
           </div>
 
-          <div className="lg:col-span-6 reveal">
+          <div className="lg:col-span-6 reveal min-w-0">
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 shadow-xl">
               {PRIVACY_ROWS.map((row) => (
                 <div
@@ -843,9 +843,9 @@ export default function HomePage() {
       </section>
 
       {/* Integrations & Developer API Section */}
-      <section className="relative z-10 py-24 border-b border-slate-800/40">
-        <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-12 gap-10 items-stretch">
-          <div className="lg:col-span-7 p-8 rounded-2xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between space-y-6">
+      <section className="relative z-10 py-20 sm:py-24 border-b border-slate-800/40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+          <div className="lg:col-span-7 min-w-0 p-6 sm:p-8 rounded-2xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between space-y-6">
             <div className="space-y-3">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
                 <Layers className="w-4 h-4" />
@@ -895,7 +895,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 p-8 rounded-2xl bg-gradient-to-b from-indigo-950/50 to-slate-900 border border-indigo-900/40 flex flex-col justify-between space-y-6">
+          <div className="lg:col-span-5 min-w-0 p-6 sm:p-8 rounded-2xl bg-gradient-to-b from-indigo-950/50 to-slate-900 border border-indigo-900/40 flex flex-col justify-between space-y-6">
             <div className="space-y-3">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
                 <Code2 className="w-4 h-4" />
@@ -936,9 +936,9 @@ export default function HomePage() {
       </section>
 
       {/* Download CTA Section */}
-      <section id="download" className="relative z-10 py-24">
-        <div className="max-w-4xl mx-auto px-6 text-center reveal">
-          <div className="p-12 rounded-3xl bg-gradient-to-b from-indigo-950/60 to-slate-900 border border-indigo-900/40 shadow-2xl space-y-6">
+      <section id="download" className="relative z-10 py-20 sm:py-24">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center reveal">
+          <div className="p-6 sm:p-10 md:p-12 rounded-3xl bg-gradient-to-b from-indigo-950/60 to-slate-900 border border-indigo-900/40 shadow-2xl space-y-6">
             <h2 className="text-3xl md:text-4xl font-extrabold text-white">
               Set it up in under two minutes.
             </h2>
@@ -973,7 +973,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="relative z-10 border-t border-slate-800/60 py-14 bg-slate-950">
-        <div className="max-w-7xl mx-auto px-6 space-y-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="grid sm:grid-cols-2 lg:grid-cols-12 gap-10">
             <div className="lg:col-span-5 space-y-4">
               <div className="flex items-center gap-3">
