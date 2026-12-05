@@ -229,7 +229,7 @@ export const getAttendanceData = async (req, res) => {
           organizationId: callerOrgId,
           userIds,
           date: startDate,
-          timezone: req.user?.reportTimezone || "Asia/Kolkata",
+          timezone: resolveUserTimezone(req.user, req),
         });
         if (intelResult?.employeeObservations) {
           for (const [uid, obs] of Object.entries(intelResult.employeeObservations)) {
@@ -452,7 +452,10 @@ export const getAttendanceData = async (req, res) => {
               if (!screenshotBucketMap[bucketKey]) {
                 screenshotBucketMap[bucketKey] = { total: 0, count: 0 };
               }
-              screenshotBucketMap[bucketKey].total += Number(shot.activityScore) || 0;
+              const rawShotScore = Number(shot.activityScore);
+              screenshotBucketMap[bucketKey].total += Number.isFinite(rawShotScore)
+                ? Math.min(100, Math.max(0, rawShotScore))
+                : 0;
               screenshotBucketMap[bucketKey].count += 1;
             });
 
@@ -505,12 +508,11 @@ export const getAttendanceData = async (req, res) => {
                   return ah * 60 + am - (bh * 60 + bm);
                 });
 
-              const activeBuckets = activityBuckets.filter((item) => item.value > 0);
-              if (activeBuckets.length > 0) {
+              if (activityBuckets.length > 0) {
                 const averageScore =
-                  activeBuckets.reduce((sum, item) => sum + item.value, 0) /
-                  activeBuckets.length;
-                userActivityScore = Math.round(averageScore);
+                  activityBuckets.reduce((sum, item) => sum + item.value, 0) /
+                  activityBuckets.length;
+                userActivityScore = Math.min(100, Math.max(0, Math.round(averageScore)));
               } else {
                 userActivityScore = 0;
               }

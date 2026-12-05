@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="WorkComposer%20Desktop/assets/workcomposer.png" alt="WorkComposer Logo" width="84" />
+<img src="WorkComposer_Desktop/assets/workcomposer.png" alt="WorkComposer Logo" width="84" />
 
 # WorkComposer
 
@@ -29,13 +29,16 @@ WorkComposer combines a **Node.js / Express 5 + Socket.io API backend** backed b
 2. [System Architecture](#system-architecture)
 3. [Platform Modules & UI Showcase](#platform-modules--ui-showcase)
 4. [Core Capabilities](#core-capabilities)
-5. [Repository Structure](#repository-structure)
-6. [Tech Stack](#tech-stack)
-7. [Prerequisites](#prerequisites)
-8. [Environment Variables](#environment-variables)
-9. [Local Development Setup](#local-development-setup)
-10. [Available Scripts & Production Builds](#available-scripts--production-builds)
-11. [Key Architectural Highlights](#key-architectural-highlights)
+5. [Desktop Releases](#desktop-releases)
+6. [Recent Platform Updates](#recent-platform-updates)
+7. [Repository Structure](#repository-structure)
+8. [Tech Stack](#tech-stack)
+9. [Prerequisites](#prerequisites)
+10. [Environment Variables](#environment-variables)
+11. [Local Development Setup](#local-development-setup)
+12. [Available Scripts & Production Builds](#available-scripts--production-builds)
+13. [Deployment](#deployment)
+14. [Key Architectural Highlights](#key-architectural-highlights)
 
 ---
 
@@ -43,11 +46,12 @@ WorkComposer combines a **Node.js / Express 5 + Socket.io API backend** backed b
 
 | Component | Path | Documentation |
 | --- | --- | --- |
-| **Web & Embedded Dashboard** | `Workcomposer Dashboard/` | [Workcomposer Dashboard/README.md](./Workcomposer%20Dashboard/README.md) |
-| **REST & Socket.io Backend** | `WorkComposer Backend/` | [WorkComposer Backend/README.md](./WorkComposer%20Backend/README.md) |
-| **MongoDB → PostgreSQL ETL** | `WorkComposer Backend/scripts/migration/` | [WorkComposer Backend/scripts/migration/README.md](./WorkComposer%20Backend/scripts/migration/README.md) |
-| **Electron Desktop Tracker** | `WorkComposer Desktop/` | [WorkComposer Desktop/README.md](./WorkComposer%20Desktop/README.md) |
-| **Native Browser URL & Location Readers** | `BrowserUrlReader/` & `LocationReader/` | [BrowserUrlReader/README.md](./BrowserUrlReader/README.md) |
+| **Web & Embedded Dashboard** | `Workcomposer_Dashboard/` | [Workcomposer_Dashboard/README.md](./Workcomposer_Dashboard/README.md) |
+| **REST & Socket.io Backend** | `WorkComposer_Backend/` | [WorkComposer_Backend/README.md](./WorkComposer_Backend/README.md) |
+| **MongoDB → PostgreSQL ETL** | `WorkComposer_Backend/scripts/migration/` | [WorkComposer_Backend/scripts/migration/README.md](./WorkComposer_Backend/scripts/migration/README.md) |
+| **Electron Desktop Tracker** | `WorkComposer_Desktop/` | [WorkComposer_Desktop/README.md](./WorkComposer_Desktop/README.md) |
+| **Native Browser URL & Location Readers** | `BrowserUrlReader/` & `WorkComposer_Desktop/resources/LocationReader/` | [BrowserUrlReader/README.md](./BrowserUrlReader/README.md) |
+| **Deployment Scripts** | `scripts/` | [scripts/deploy.sh](./scripts/deploy.sh) · [scripts/deploy.ps1](./scripts/deploy.ps1) |
 
 ---
 
@@ -56,7 +60,7 @@ WorkComposer combines a **Node.js / Express 5 + Socket.io API backend** backed b
 ```mermaid
 flowchart LR
     subgraph Desktop["Desktop Client & Native Helpers"]
-        E["WorkComposer Desktop<br/>(Electron 42 + TrackingBar + Idle)"]
+        E["WorkComposer_Desktop<br/>(Electron 42 + TrackingBar + Idle)"]
         B["BrowserUrlReader<br/>(.NET 8 Win UIA / macOS AppleScript)"]
         L["LocationReader<br/>(.NET 8 WinRT Geolocator)"]
         B --> E
@@ -64,11 +68,11 @@ flowchart LR
     end
 
     subgraph Web["Web, Docs & Embedded UI"]
-        D["Workcomposer Dashboard<br/>(Next.js 16.2 / React 19.2 / Tailwind v4)"]
+        D["Workcomposer_Dashboard<br/>(Next.js 16.2 / React 19.2 / Tailwind v4)"]
     end
 
     subgraph Backend["API & Real-Time Engine"]
-        A["WorkComposer Backend<br/>(Express 5 + Socket.io 4.8 + Cron)"]
+        A["WorkComposer_Backend<br/>(Express 5 + Socket.io 4.8 + Cron)"]
     end
 
     subgraph Data["Data & External Services"]
@@ -106,27 +110,27 @@ flowchart LR
   <tr>
     <td width="50%" align="center">
       <strong>Dashboard Overview & Live Reports</strong><br /><br />
-      <img src="Workcomposer%20Dashboard/src/assets/webapp-overview.webp" alt="WorkComposer Dashboard Overview" width="100%" />
+      <img src="Workcomposer_Dashboard/src/assets/webapp-overview.webp" alt="WorkComposer Dashboard Overview" width="100%" />
     </td>
     <td width="50%" align="center">
       <strong>Attendance & Session Tracking</strong><br /><br />
-      <img src="Workcomposer%20Dashboard/src/assets/report-attendance.webp" alt="WorkComposer Attendance Report" width="100%" />
+      <img src="Workcomposer_Dashboard/src/assets/report-attendance.webp" alt="WorkComposer Attendance Report" width="100%" />
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <strong>Screenshots & Work Details Telemetry</strong><br /><br />
-      <img src="Workcomposer%20Dashboard/src/assets/report-screenshots.webp" alt="WorkComposer Screenshots Report" width="100%" />
+      <img src="Workcomposer_Dashboard/src/assets/report-screenshots.webp" alt="WorkComposer Screenshots Report" width="100%" />
     </td>
     <td width="50%" align="center">
       <strong>Web & App Usage Analytics</strong><br /><br />
-      <img src="Workcomposer%20Dashboard/src/assets/report-web-and-app-usage.webp" alt="WorkComposer Web and App Usage Analytics" width="100%" />
+      <img src="Workcomposer_Dashboard/src/assets/report-web-and-app-usage.webp" alt="WorkComposer Web and App Usage Analytics" width="100%" />
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center">
       <strong>Electron Desktop App & Tracking Mode</strong><br /><br />
-      <img src="Workcomposer%20Dashboard/src/assets/desktopapp-manual-mode.png" alt="WorkComposer Electron Desktop Application" width="75%" />
+      <img src="Workcomposer_Dashboard/src/assets/desktopapp-manual-mode.png" alt="WorkComposer Electron Desktop Application" width="75%" />
     </td>
   </tr>
 </table>
@@ -154,11 +158,34 @@ flowchart LR
 
 ---
 
+## Desktop Releases
+
+| Platform | Version | Installer / Notes | Download URL |
+| --- | --- | --- | --- |
+| **Windows 10/11 (x64)** | `v1.0.0` | NSIS installer (`WorkComposer.Setup.1.0.0.exe`, ~`178.5 MB`) | [Download `WorkComposer.Setup.1.0.0.exe`](https://github.com/Rahul-git-web/WorkComposer/releases/download/WorkComposwe_Apk/WorkComposer.Setup.1.0.0.exe) |
+| **macOS & Linux** | — | Planned / coming soon | — |
+
+---
+
+## Recent Platform Updates
+
+- **Frontend (`Workcomposer_Dashboard/`):**
+  - **Public Landing, Docs & API Portal:** Redesigned the landing page ([src/app/page.js](./Workcomposer_Dashboard/src/app/page.js)) with real product context, removed the pricing section and placeholder stats, added a multi-column footer and loading shimmer, prevented unauthenticated `401` redirects on public routes, and fixed responsive overflow and header wrapping across `/`, `/docs`, and `/developer-api/docs`.
+  - **Settings Module Parity & Email Reports Fix:** Eliminated horizontal overflow and right-edge control clipping in Email Reports and standardized responsive containers, grid wrapping, and spacing across 13 Settings pages and shared tracking row/header components.
+  - **Team Report & Socket.IO Resilience:** Added explicit error/retry states on `/sessions/overview`, calendar month/week/year stepping in `DateControls.tsx`, range-aware row analytics in `OverviewContent.tsx`, and Socket.IO connection timeout backoff with throttled retry logging (`src/socket/socket.ts`).
+- **Backend (`WorkComposer_Backend/`):**
+  - **Auth Verification Hardening:** Hardened `resendVerification` input validation and Brevo email error logging in `src/controllers/auth.controller.js`.
+  - **Reporting & Timezone Accuracy:** Updated Team Report overview (`src/controllers/session.controller.js` `getOverviewData`) and activity timeline (`src/controllers/activity.controller.js` `getActivityTimeline`) queries for multi-day and timezone-safe boundary handling, separated org and user timezones, and avoided startup crashes when `STRIPE_SECRET_KEY` is omitted.
+- **Repository & Deployment (`scripts/`):**
+  - Renamed top-level component directories to underscores (`WorkComposer_Backend`, `Workcomposer_Dashboard`, `WorkComposer_Desktop`) and aligned `scripts/deploy.sh` / `scripts/deploy.ps1` with server git-pull deployments from `origin/main`.
+
+---
+
 ## Repository Structure
 
 ```text
 WorkComposer/
-├── WorkComposer Backend/            # Express 5 API, Socket.io server, Prisma (PostgreSQL) & Mongoose, cron jobs
+├── WorkComposer_Backend/            # Express 5 API, Socket.io server, Prisma (PostgreSQL) & Mongoose, cron jobs
 │   ├── README.md                    # Backend component documentation
 │   ├── prisma/                      # Prisma schema, migrations, and backfill utilities
 │   ├── scripts/
@@ -180,7 +207,7 @@ WorkComposer/
 │   │   └── utils/                   # Timezone, overlap calculation, geocoder, avatar, sanitization utilities
 │   └── server.js                    # Active HTTP + Socket.io entrypoint (default port 5000)
 │
-├── Workcomposer Dashboard/          # Next.js 16.2 (App Router) + React 19.2 + Tailwind CSS v4 frontend
+├── Workcomposer_Dashboard/          # Next.js 16.2 (App Router) + React 19.2 + Tailwind CSS v4 frontend
 │   ├── README.md                    # Frontend component documentation
 │   ├── next.config.mjs              # Remote image patterns (localhost:5000/uploads, Cloudinary)
 │   └── src/
@@ -206,18 +233,22 @@ WorkComposer/
 │       ├── types/                   # TypeScript declarations (including window.electronAPI)
 │       └── utils/                   # Timezone conversion, chart/timeline helpers, user mappers
 │
-├── WorkComposer Desktop/            # Electron 42 desktop client & background telemetry agent
+├── WorkComposer_Desktop/            # Electron 42 desktop client & background telemetry agent
 │   ├── README.md                    # Desktop component documentation
 │   ├── electron/                    # Main process, preload bridge, endpointConfig, durable queues, policies
 │   ├── renderer/                    # Fallback renderer HTML/JS/CSS
 │   └── resources/                   # Runtime helpers: BrowserUrlReader.exe, LocationReader/, MacBrowserReader/
 │
-└── BrowserUrlReader/                # .NET 8 native active-browser URL readers
-    ├── README.md                    # Native helpers build & integration documentation
-    ├── BrowserUrlReader.csproj      # Windows UIAutomation console app (net8.0-windows, win-x64 single-file)
-    ├── BrowserReader.cs             # Chrome, Brave, Edge, Opera, Vivaldi, Firefox URL extraction
-    ├── MacBrowserReader.cs          # Safari, Chrome, Edge, Brave, Opera, Firefox AppleScript extraction
-    └── Mac/                         # macOS net8.0 project compiling MacBrowserReader.cs & BrowserInfo.cs
+├── BrowserUrlReader/                # .NET 8 native active-browser URL readers
+│   ├── README.md                    # Native helpers build & integration documentation
+│   ├── BrowserUrlReader.csproj      # Windows UIAutomation console app (net8.0-windows, win-x64 single-file)
+│   ├── BrowserReader.cs             # Chrome, Brave, Edge, Opera, Vivaldi, Firefox URL extraction
+│   ├── MacBrowserReader.cs          # Safari, Chrome, Edge, Brave, Opera, Firefox AppleScript extraction
+│   └── Mac/                         # macOS net8.0 project compiling MacBrowserReader.cs & BrowserInfo.cs
+│
+└── scripts/                         # Production server deployment helpers
+    ├── deploy.sh                    # Bash deployment script (git checkout, npm ci, Prisma migrate, build, PM2 restart)
+    └── deploy.ps1                   # PowerShell wrapper invoking scripts/deploy.sh
 ```
 
 ---
@@ -226,9 +257,9 @@ WorkComposer/
 
 | Layer | Technologies |
 | --- | --- |
-| **Backend (`WorkComposer Backend`)** | Node.js (ESM), Express `5.2.1`, Socket.io `4.8.3`, PostgreSQL + Prisma `6.19.3`, MongoDB + Mongoose `9.4.1`, JWT (`jsonwebtoken`), `bcryptjs`, Stripe `22.4.0`, Cloudinary `2.10.0`, Brevo / Nodemailer, `node-cron`, `date-fns-tz`, `express-rate-limit` |
-| **Frontend (`Workcomposer Dashboard`)** | Next.js `16.2.4` (App Router, Webpack dev), React `19.2.7`, TypeScript `6.0.3`, Tailwind CSS `4`, Chart.js `4.5.1` / `react-chartjs-2`, Recharts `3.8.1`, Leaflet `1.9.4` / `react-leaflet` / `react-leaflet-cluster`, Socket.io Client `4.8.3`, Axios `1.15.0`, Lucide React, Playwright `1.64.1` |
-| **Desktop (`WorkComposer Desktop`)** | Electron `42.3.0`, `electron-builder` `26.15.3`, `electron-store` `11.0.2`, `active-win` `8.2.1`, `screenshot-desktop` `1.15.4`, `sharp` `0.35.3`, `uiohook-napi` `1.5.5` |
+| **Backend (`WorkComposer_Backend`)** | Node.js (ESM), Express `5.2.1`, Socket.io `4.8.3`, PostgreSQL + Prisma `6.19.3`, MongoDB + Mongoose `9.4.1`, JWT (`jsonwebtoken`), `bcryptjs`, Stripe `22.4.0`, Cloudinary `2.10.0`, Brevo / Nodemailer, `node-cron`, `date-fns-tz`, `express-rate-limit` |
+| **Frontend (`Workcomposer_Dashboard`)** | Next.js `16.2.4` (App Router, Webpack dev), React `19.2.7`, TypeScript `6.0.3`, Tailwind CSS `4`, Chart.js `4.5.1` / `react-chartjs-2`, Recharts `3.8.1`, Leaflet `1.9.4` / `react-leaflet` / `react-leaflet-cluster`, Socket.io Client `4.8.3`, Axios `1.15.0`, Lucide React, Playwright `1.64.1` |
+| **Desktop (`WorkComposer_Desktop`)** | Electron `42.3.0`, `electron-builder` `26.15.3`, `electron-store` `11.0.2`, `active-win` `8.2.1`, `screenshot-desktop` `1.15.4`, `sharp` `0.35.3`, `uiohook-napi` `1.5.5` |
 | **Native Helpers (`BrowserUrlReader` & `LocationReader`)** | .NET 8 (`net8.0-windows`, `net8.0-windows10.0.19041.0`, `net8.0`), C#, `Interop.UIAutomationClient`, `Microsoft.Windows.CsWinRT` |
 
 ---
@@ -244,9 +275,9 @@ WorkComposer/
 
 ## Environment Variables
 
-Create `.env` inside `WorkComposer Backend/` and `.env.local` inside `Workcomposer Dashboard/` before running locally. Never commit `.env*` files. All values below are placeholder names verified against source references.
+Create `.env` inside `WorkComposer_Backend/` and `.env.local` inside `Workcomposer_Dashboard/` (plus `.env.production.local` on the production server) before running. Never commit `.env*` files. All values below are placeholder names verified against source references.
 
-### Backend (`WorkComposer Backend/.env`)
+### Backend (`WorkComposer_Backend/.env`)
 
 | Variable | Purpose | Example Placeholder |
 | --- | --- | --- |
@@ -270,7 +301,7 @@ Create `.env` inside `WorkComposer Backend/` and `.env.local` inside `Workcompos
 | `PRISMA_DEBUG`, `SHADOW_AUTH_ENABLED`, `DEBUG_SHADOW_AUTH` | Diagnostics & shadow-auth flags | `false` |
 | `ENABLE_TEST_HARNESS`, `TEST_HARNESS_SECRET` | Non-production `/api/test-harness` route guard | `false`, `<test-secret>` |
 
-### Dashboard (`Workcomposer Dashboard/.env.local`)
+### Dashboard (`Workcomposer_Dashboard/.env.local`)
 
 | Variable | Purpose | Example Placeholder |
 | --- | --- | --- |
@@ -280,12 +311,20 @@ Create `.env` inside `WorkComposer Backend/` and `.env.local` inside `Workcompos
 | `NEXT_PUBLIC_SOCKET_URL` | Socket.io server origin | `http://localhost:5000` |
 | `WORKCOMPOSER_API_KEY`, `WORKCOMPOSER_JWT` | Optional server-side/smoke helper credentials | `<api-key-or-jwt>` |
 
-### Desktop Overrides (`WorkComposer Desktop` environment)
+### Desktop Overrides (`WorkComposer_Desktop` environment)
 
 | Variable | Purpose | Default (`endpointConfig.js`) |
 | --- | --- | --- |
 | `WORKCOMPOSER_API_URL` / `NEXT_PUBLIC_API_URL` | Override Desktop REST API base URL | Dev: `http://localhost:5000/api` · Prod: `https://api.workcomposer.com/api` |
 | `WORKCOMPOSER_WEB_APP_URL` / `WORKCOMPOSER_APP_URL` / `NEXT_PUBLIC_APP_URL` / `WEB_APP_URL` | Override embedded Web Dashboard URL | Dev: `http://localhost:3000` · Prod: `https://app.workcomposer.com` |
+
+### Deployment Overrides (`scripts/deploy.sh`)
+
+| Variable | Purpose | Default (`scripts/deploy.sh`) |
+| --- | --- | --- |
+| `DEPLOY_HOST`, `DEPLOY_PORT` | SSH user/host & port for the target server | `workcomposer@185.220.63.56`, `2020` |
+| `DEPLOY_URL` | Public HTTPS URL checked after PM2 restart | `https://workcomposer.mydevsystems.com` |
+| `DEPLOY_VHOST_IP` | Optional private Apache vhost IP override for `--resolve` health checks | Auto-detected via `hostname -I` |
 
 ---
 
@@ -294,15 +333,15 @@ Create `.env` inside `WorkComposer Backend/` and `.env.local` inside `Workcompos
 ### 1. Install Dependencies
 
 ```bash
-cd "WorkComposer Backend" && npm install
-cd "../Workcomposer Dashboard" && npm install
-cd "../WorkComposer Desktop" && npm install
+cd "WorkComposer_Backend" && npm install
+cd "../Workcomposer_Dashboard" && npm install
+cd "../WorkComposer_Desktop" && npm install
 ```
 
 ### 2. Initialize Database (PostgreSQL + Prisma)
 
 ```bash
-cd "WorkComposer Backend"
+cd "WorkComposer_Backend"
 npx prisma generate
 npx prisma migrate deploy
 ```
@@ -311,17 +350,17 @@ npx prisma migrate deploy
 
 1. **Start Backend (`http://localhost:5000`):**
    ```bash
-   cd "WorkComposer Backend"
+   cd "WorkComposer_Backend"
    npm run dev   # or: npm start
    ```
 2. **Start Web Dashboard (`http://localhost:3000`):**
    ```bash
-   cd "Workcomposer Dashboard"
+   cd "Workcomposer_Dashboard"
    npm run dev
    ```
 3. **Start Electron Desktop App:**
    ```bash
-   cd "WorkComposer Desktop"
+   cd "WorkComposer_Desktop"
    npm run electron
    ```
    *(Note: Use `npm run electron` rather than `npm run dev` — `package.json` still contains a legacy `dev` script entry.)*
@@ -330,11 +369,11 @@ npx prisma migrate deploy
 
 ## Available Scripts & Production Builds
 
-### Backend (`WorkComposer Backend/package.json`)
+### Backend (`WorkComposer_Backend/package.json`)
 - `npm start` — Run `node server.js`
 - `npm run dev` — Run `nodemon server.js`
 
-### Dashboard (`Workcomposer Dashboard/package.json`)
+### Dashboard (`Workcomposer_Dashboard/package.json`)
 - `npm run dev` — Run Next.js dev server (`next dev --webpack`)
 - `npm run build` — Build production Next.js bundle (`next build`)
 - `npm start` — Start Next.js production server (`next start`)
@@ -342,7 +381,7 @@ npx prisma migrate deploy
 - `npm run test:smoke` — Run Playwright smoke suite (`playwright test`)
 - `npx tsc --noEmit --incremental false` — Run strict TypeScript typecheck
 
-### Desktop (`WorkComposer Desktop/package.json`)
+### Desktop (`WorkComposer_Desktop/package.json`)
 - `npm run electron` — Launch Electron (`electron .`)
 - `npm run pack` — Package unpacked desktop directory (`electron-builder --dir`)
 - `npm run dist` — Build platform installer (`electron-builder` — NSIS on Windows, DMG on macOS)
@@ -350,9 +389,31 @@ npx prisma migrate deploy
 ### Native Helpers (`BrowserUrlReader/` & `LocationReader/`)
 ```bash
 dotnet publish BrowserUrlReader/BrowserUrlReader.csproj -c Release -r win-x64
-dotnet publish "WorkComposer Desktop/resources/LocationReader/LocationReader.csproj" -c Release -r win-x64
+dotnet publish "WorkComposer_Desktop/resources/LocationReader/LocationReader.csproj" -c Release -r win-x64
 ```
 See [BrowserUrlReader/README.md](./BrowserUrlReader/README.md) for macOS publish targets and Electron `extraResources` output paths.
+
+---
+
+## Deployment
+
+Production updates to `WorkComposer_Backend` and `Workcomposer_Dashboard` are automated through [scripts/deploy.sh](./scripts/deploy.sh) (with PowerShell wrapper [scripts/deploy.ps1](./scripts/deploy.ps1)):
+
+```bash
+# Git Bash (deploys origin/main by default, or pass a specific commit/ref)
+scripts/deploy.sh [git-ref]
+```
+
+```powershell
+# PowerShell wrapper
+.\scripts\deploy.ps1 [git-ref]
+```
+
+**Pipeline Summary (`scripts/deploy.sh`):**
+1. Verifies the requested commit is pushed to `origin` and checks it out inside `/home/workcomposer/wc_project` on the server.
+2. Runs lockfile-aware `npm ci` inside `WorkComposer_Backend/` (requires `.env`), followed by `npx prisma generate` and `npx prisma migrate deploy`.
+3. Runs lockfile-aware `npm ci` and `npm run build` inside `Workcomposer_Dashboard/` (requires `.env.production.local`).
+4. Restarts both PM2 services (`workcomposer-backend`, `workcomposer-dashboard`) with `--update-env` and validates HTTP responses via Apache on `/`, `/api/auth/me`, and `/socket.io/?EIO=4&transport=polling`.
 
 ---
 

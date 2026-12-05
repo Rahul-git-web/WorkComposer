@@ -134,7 +134,11 @@ export const getActivity = async (req, res) => {
         };
       }
 
-      buckets[bucketKey].total += shot.activityScore || 0;
+      const rawShotScore = Number(shot.activityScore);
+      const clampedShotScore = Number.isFinite(rawShotScore)
+        ? Math.min(100, Math.max(0, rawShotScore))
+        : 0;
+      buckets[bucketKey].total += clampedShotScore;
       buckets[bucketKey].count += 1;
       buckets[bucketKey].workTime += 5;
       buckets[bucketKey].hasScreenshot = true;
@@ -218,13 +222,18 @@ export const getActivity = async (req, res) => {
       }
     }
 
-    const activeBuckets = activity.filter((item) => item.value > 0);
+    const trackedBuckets = Object.values(buckets).filter((bucket) => bucket.count > 0);
 
-    const averageScore =
-      activeBuckets.reduce((sum, item) => sum + item.value, 0) /
-      (activeBuckets.length || 1);
-
-    const activityScore = Math.round(averageScore);
+    const activityScore =
+      trackedBuckets.length > 0
+        ? Math.round(
+            trackedBuckets.reduce(
+              (sum, bucket) =>
+                sum + Math.min(100, Math.max(0, Math.round(bucket.total / bucket.count))),
+              0
+            ) / trackedBuckets.length
+          )
+        : 0;
 
     const idleTime = 100 - activityScore;
 
@@ -518,7 +527,16 @@ export const trackActivity = async (req, res) => {
       }
     }
 
-    const date = (validatedEventTimestamp || new Date()).toISOString().split("T")[0];
+    const callerUser = await userRepository
+      .findById(callerUserId, { populateOrganization: true })
+      .catch(() => null);
+    const activityTimezone = resolveUserTimezone(callerUser || req.user, req);
+    const date = getDateInTimezone(validatedEventTimestamp || new Date(), activityTimezone);
+
+    const safeCount = (val) => {
+      const num = Number(val);
+      return Number.isFinite(num) ? Math.max(0, Math.round(num)) : 0;
+    };
 
     let activity;
     try {
@@ -527,9 +545,9 @@ export const trackActivity = async (req, res) => {
         project: resolvedProjectId || null,
         task: resolvedTaskId || null,
         date,
-        keyPresses: Number(keyPresses || 0),
-        mouseClicks: Number(mouseClicks || 0),
-        mouseMoves: Number(mouseMoves || 0),
+        keyPresses: safeCount(keyPresses),
+        mouseClicks: safeCount(mouseClicks),
+        mouseMoves: safeCount(mouseMoves),
         idempotencyKey: validatedIdempotencyKey || null,
         eventTimestamp: validatedEventTimestamp || undefined,
         telemetry: validatedTelemetry || undefined,
@@ -913,18 +931,18 @@ export const getSessionDetails = async (req, res) => {
         Math.max(0, Math.round(totalShotScore / screenshots.length))
       );
     } else {
-      const activeBuckets = evaluatedBuckets.filter(
-        (b) => b.value > 0 || b.totalActions > 0
+      const trackedBuckets = evaluatedBuckets.filter(
+        (b) => b.value > 0 || b.totalActions > 0 || b.eventCount > 0
       );
       activityScore =
-        activeBuckets.length > 0
+        trackedBuckets.length > 0
           ? Math.min(
               100,
               Math.max(
                 0,
                 Math.round(
-                  activeBuckets.reduce((sum, b) => sum + b.value, 0) /
-                    activeBuckets.length
+                  trackedBuckets.reduce((sum, b) => sum + b.value, 0) /
+                    trackedBuckets.length
                 )
               )
             )

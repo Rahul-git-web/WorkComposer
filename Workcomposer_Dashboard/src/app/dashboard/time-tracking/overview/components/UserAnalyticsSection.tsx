@@ -13,6 +13,7 @@ import API from "@/api";
 type Props = {
     userId: string;
     selectedDate: Date;
+    endDate?: Date;
     workTime: string;
     userName: string;
     breakTime?: string;
@@ -62,6 +63,7 @@ export function hasWorkTimeRecorded(timeStr?: string | null): boolean {
 export default function UserAnalyticsSection({
     userId,
     selectedDate,
+    endDate,
     workTime,
     userName,
     breakTime,
@@ -72,6 +74,8 @@ export default function UserAnalyticsSection({
     const timezone = useAppTimezone();
     const canViewScreenshots = user?.screenshotAccess !== "none";
     const date = formatDateForApi(selectedDate, timezone);
+    const endDateStr = formatDateForApi(endDate || selectedDate, timezone);
+    const isMultiDay = date !== endDateStr;
 
     const [loading, setLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
@@ -113,8 +117,20 @@ export default function UserAnalyticsSection({
 
             // 1. Screenshots (only if permitted)
             if (canViewScreenshots) {
+                const screenshotPromise = isMultiDay
+                    ? API.get("/screenshots", {
+                          params: {
+                              startDate: date,
+                              endDate: endDateStr,
+                              users: userId,
+                              timezone,
+                          },
+                      })
+                    : API.get(`/screenshots/${userId}`, {
+                          params: { date, timezone },
+                      });
                 promises.push(
-                    API.get(`/screenshots/${userId}?date=${date}`)
+                    screenshotPromise
                         .then((res) => ({
                             type: "screenshots",
                             data: Array.isArray(res.data?.screenshots) ? res.data.screenshots : [],
@@ -135,7 +151,11 @@ export default function UserAnalyticsSection({
 
             // 2. Top Apps
             promises.push(
-                API.get(`/usage/top-apps/${userId}?date=${date}`)
+                API.get(`/usage/top-apps/${userId}`, {
+                    params: isMultiDay
+                        ? { startDate: date, endDate: endDateStr, timezone }
+                        : { date, timezone },
+                })
                     .then((res) => ({
                         type: "apps",
                         data: Array.isArray(res.data) ? res.data : [],
@@ -149,32 +169,85 @@ export default function UserAnalyticsSection({
                     })
             );
 
-            // 3. Activity
+            // 3. Activity (single-day /activity/:userId or multi-day /sessions/overview)
             promises.push(
-                API.get(`/activity/${userId}?date=${date}`)
-                    .then((res) => ({
-                        type: "activity",
-                        data: {
-                            activity: Array.isArray(res.data?.activity) ? res.data.activity : [],
-                            activityScore: res.data?.activityScore || 0,
-                            idleTime: res.data?.idleTime || 0,
-                        },
-                    }))
-                    .catch((err) => {
-                        const httpStatus = err?.response?.status;
-                        if (httpStatus === 403 || httpStatus === 404) {
-                            return {
-                                type: "activity",
-                                data: { activity: [], activityScore: 0, idleTime: 0 },
-                            };
-                        }
-                        throw err;
-                    })
+                (isMultiDay
+                    ? API.get("/sessions/overview", {
+                          params: { startDate: date, endDate: endDateStr, timezone },
+                      }).then((res) => {
+                          const list = Array.isArray(res.data) ? res.data : [];
+                          const userRow = list.find(
+                              (u: any) => String(u._id || u.id) === String(userId)
+                          );
+                          const rawScore = userRow?.activityScore;
+                          const hasScore =
+                              typeof rawScore === "number" && Number.isFinite(rawScore);
+                          const score = hasScore
+                              ? Math.min(100, Math.max(0, Math.round(rawScore)))
+                              : 0;
+                          const buckets = Array.isArray(userRow?.activityBuckets)
+                              ? userRow.activityBuckets.map((b: any) => ({
+                                    time: b.label || b.key || "",
+                                    value: Number(b.value) || 0,
+                                }))
+                              : [];
+                          return {
+                              type: "activity",
+                              data: {
+                                  activity: buckets,
+                                  activityScore: score,
+                                  idleTime: hasScore ? Math.max(0, 100 - score) : 0,
+                              },
+                          };
+                      })
+                    : API.get(`/activity/${userId}`, {
+                          params: { date, timezone },
+                      }).then((res) => {
+                          const rawScore = res.data?.activityScore;
+                          const hasScore =
+                              typeof rawScore === "number" && Number.isFinite(rawScore);
+                          const score = hasScore
+                              ? Math.min(100, Math.max(0, Math.round(rawScore)))
+                              : 0;
+                          const rawIdle = res.data?.idleTime;
+                          return {
+                              type: "activity",
+                              data: {
+                                  activity: Array.isArray(res.data?.activity)
+                                      ? res.data.activity
+                                      : [],
+                                  activityScore: score,
+                                  idleTime:
+                                      typeof rawIdle === "number" && Number.isFinite(rawIdle)
+                                          ? Math.min(100, Math.max(0, Math.round(rawIdle)))
+                                          : hasScore
+                                          ? Math.max(0, 100 - score)
+                                          : 0,
+                              },
+                          };
+                      })
+                ).catch((err) => {
+                    const httpStatus = err?.response?.status;
+                    if (httpStatus === 403 || httpStatus === 404) {
+                        return {
+                            type: "activity",
+                            data: { activity: [], activityScore: 0, idleTime: 0 },
+                        };
+                    }
+                    throw err;
+                })
             );
 
             // 4. Productivity
             promises.push(
-                API.get(`/reports/productivity?startDate=${date}&endDate=${date}&users=${userId}`)
+                API.get("/reports/productivity", {
+                    params: {
+                        startDate: date,
+                        endDate: endDateStr,
+                        users: userId,
+                        timezone,
+                    },
+                })
                     .then((res) => {
                         const list = Array.isArray(res.data) ? res.data : [];
                         const userProd = list.find((u: any) => String(u._id || u.id) === String(userId)) || list[0] || null;
@@ -267,7 +340,7 @@ export default function UserAnalyticsSection({
         return () => {
             isCancelled = true;
         };
-    }, [userId, date, canViewScreenshots, reloadKey]);
+    }, [userId, date, endDateStr, isMultiDay, timezone, canViewScreenshots, reloadKey]);
 
     const hasWork = hasWorkTimeRecorded(workTime);
     const hasBreak = hasWorkTimeRecorded(breakTime);

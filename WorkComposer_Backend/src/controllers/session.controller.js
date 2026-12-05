@@ -593,7 +593,10 @@ const computeRangeActivitySummary = ({
       count: 0,
       hasScreenshot: true,
     };
-    entry.total += Number(shot.activityScore) || 0;
+    const rawShotScore = Number(shot.activityScore);
+    entry.total += Number.isFinite(rawShotScore)
+      ? Math.min(100, Math.max(0, rawShotScore))
+      : 0;
     entry.count += 1;
     entry.hasScreenshot = true;
     bucketMap.set(key, entry);
@@ -641,16 +644,17 @@ const computeRangeActivitySummary = ({
   const dailyAccumulator = new Map();
 
   for (const [key, bucket] of bucketMap.entries()) {
-    const val = bucket.count > 0 ? Math.round(bucket.total / bucket.count) : 0;
+    const val =
+      bucket.count > 0
+        ? Math.min(100, Math.max(0, Math.round(bucket.total / bucket.count)))
+        : 0;
     resolvedByKey.set(key, val);
-    if (val > 0) {
-      activeSum += val;
-      activeCount += 1;
-      const dayStats = dailyAccumulator.get(bucket.dateStr) || { sum: 0, count: 0 };
-      dayStats.sum += val;
-      dayStats.count += 1;
-      dailyAccumulator.set(bucket.dateStr, dayStats);
-    }
+    activeSum += val;
+    activeCount += 1;
+    const dayStats = dailyAccumulator.get(bucket.dateStr) || { sum: 0, count: 0 };
+    dayStats.sum += val;
+    dayStats.count += 1;
+    dailyAccumulator.set(bucket.dateStr, dayStats);
   }
 
   let activityScore = null;
@@ -800,11 +804,12 @@ export const getOverviewData = async (req, res) => {
 
     if (startDate && endDate) {
       const rangeDays = Math.max(1, enumerateCalendarDates(startDate, endDate).length);
-      shouldFetchRawTelemetry = rangeDays <= 7;
+      shouldFetchRawTelemetry = rangeDays <= 93;
       const baselineDays = startDate === endDate ? 7 : rangeDays;
-      const baselineStartDate = shouldFetchRawTelemetry
-        ? shiftCalendarDate(startDate, -baselineDays)
-        : null;
+      const baselineStartDate =
+        shouldFetchRawTelemetry && rangeDays <= 35
+          ? shiftCalendarDate(startDate, -baselineDays)
+          : null;
 
       for (const user of users) {
         const uid = normalizeId(user._id || user.id);
@@ -1650,7 +1655,10 @@ const computeBucketedActivityPercent = (screenshots, rawActivities, timezone) =>
         hasScreenshot: true,
       };
     }
-    buckets[bucketKey].total += shot.activityScore || 0;
+    const rawShotScore = Number(shot.activityScore);
+    buckets[bucketKey].total += Number.isFinite(rawShotScore)
+      ? Math.min(100, Math.max(0, rawShotScore))
+      : 0;
     buckets[bucketKey].count += 1;
     buckets[bucketKey].hasScreenshot = true;
   });
@@ -1693,17 +1701,11 @@ const computeBucketedActivityPercent = (screenshots, rawActivities, timezone) =>
   let activeBucketCount = 0;
   let activeBucketSum = 0;
 
-  for (let hour = 0; hour < 24; hour++) {
-    for (const minute of [0, 30]) {
-      const bucketKey = `${hour}:${minute === 0 ? "00" : "30"}`;
-      const bucket = buckets[bucketKey];
-      const avgScore =
-        bucket && bucket.count > 0 ? Math.round(bucket.total / bucket.count) : 0;
-      if (avgScore > 0) {
-        activeBucketSum += avgScore;
-        activeBucketCount += 1;
-      }
-    }
+  for (const bucket of Object.values(buckets)) {
+    if (!bucket || bucket.count <= 0) continue;
+    const avgScore = Math.min(100, Math.max(0, Math.round(bucket.total / bucket.count)));
+    activeBucketSum += avgScore;
+    activeBucketCount += 1;
   }
 
   return activeBucketCount > 0

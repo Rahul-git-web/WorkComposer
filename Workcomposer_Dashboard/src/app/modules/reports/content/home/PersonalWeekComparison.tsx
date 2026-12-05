@@ -17,6 +17,7 @@ export interface DailyRecord {
   day: string; // e.g. "Nov 16"
   work: number; // in hours
   break: number; // in hours
+  activity?: number | null; // optional measured daily activity %
 }
 
 interface Props {
@@ -95,18 +96,24 @@ export default function PersonalWeekComparison({
         curSum += curWork;
         prevSum += prevWork;
 
-        // Activity estimation: today uses actual activity score; past days with work scaled proportionally
-        const curActivity = isFuture
-          ? 0
+        // Use genuine activity telemetry only; never synthesize historical % from work hours
+        const clampedTodayActivity = Number.isFinite(Number(todayActivityScore))
+          ? Math.min(100, Math.max(0, Math.round(Number(todayActivityScore))))
+          : null;
+        const curActivity: number | null = isFuture
+          ? null
           : offsetFromToday === 0
-          ? todayActivityScore
-          : curWork > 0
-          ? Math.min(100, Math.round(65 + Math.min(30, curWork * 4)))
-          : 0;
+            ? curWork > 0 || (clampedTodayActivity ?? 0) > 0
+              ? clampedTodayActivity
+              : null
+            : typeof curItem?.activity === "number" && Number.isFinite(curItem.activity)
+              ? Math.min(100, Math.max(0, Math.round(curItem.activity)))
+              : null;
 
-        const prevActivity = prevWork > 0
-          ? Math.min(100, Math.round(65 + Math.min(30, prevWork * 4)))
-          : 0;
+        const prevActivity: number | null =
+          typeof prevItem?.activity === "number" && Number.isFinite(prevItem.activity)
+            ? Math.min(100, Math.max(0, Math.round(prevItem.activity)))
+            : null;
 
         return {
           day: dayName,
@@ -140,9 +147,14 @@ export default function PersonalWeekComparison({
   const CustomWeekTooltip = ({ active, payload, label }: any) => {
     if (!active || !payload || !payload.length) return null;
 
-    const curVal = payload[0]?.value;
-    const prevVal = payload[1]?.value;
     const itemData = payload[0]?.payload;
+    const curVal = mode === "hours" ? itemData?.currentWeekHours : itemData?.currentWeekActivity;
+    const prevVal = mode === "hours" ? itemData?.previousWeekHours : itemData?.previousWeekActivity;
+
+    const formatMetric = (val: unknown) => {
+      if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+      return mode === "hours" ? `${val}h` : `${val}%`;
+    };
 
     return (
       <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-3 shadow-lg text-xs z-50">
@@ -156,7 +168,7 @@ export default function PersonalWeekComparison({
               This Week:
             </span>
             <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
-              {itemData?.isFuture ? "Pending" : mode === "hours" ? `${curVal}h` : `${curVal}%`}
+              {itemData?.isFuture ? "Pending" : formatMetric(curVal)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4">
@@ -165,7 +177,7 @@ export default function PersonalWeekComparison({
               Last Week:
             </span>
             <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
-              {mode === "hours" ? `${prevVal}h` : `${prevVal}%`}
+              {formatMetric(prevVal)}
             </span>
           </div>
         </div>
@@ -196,22 +208,20 @@ export default function PersonalWeekComparison({
           <button
             type="button"
             onClick={() => setMode("hours")}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-              mode === "hours"
-                ? "bg-white dark:bg-[#0F172A] text-indigo-600 dark:text-indigo-400 shadow-xs"
-                : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
-            }`}
+            className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${mode === "hours"
+              ? "bg-white dark:bg-[#0F172A] text-indigo-600 dark:text-indigo-400 shadow-xs"
+              : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
+              }`}
           >
             Hours
           </button>
           <button
             type="button"
             onClick={() => setMode("activity")}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-              mode === "activity"
-                ? "bg-white dark:bg-[#0F172A] text-indigo-600 dark:text-indigo-400 shadow-xs"
-                : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
-            }`}
+            className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${mode === "activity"
+              ? "bg-white dark:bg-[#0F172A] text-indigo-600 dark:text-indigo-400 shadow-xs"
+              : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
+              }`}
           >
             Activity %
           </button>
@@ -269,6 +279,13 @@ export default function PersonalWeekComparison({
           <div className="w-full py-8 text-center text-xs text-gray-400 dark:text-slate-400">
             No weekly tracking history recorded yet.
           </div>
+        ) : mode === "activity" &&
+          comparisonData.every(
+            (d) => d.currentWeekActivity === null && d.previousWeekActivity === null
+          ) ? (
+          <div className="w-full py-8 text-center text-xs text-gray-400 dark:text-slate-400">
+            No measured daily activity telemetry recorded for these weeks yet.
+          </div>
         ) : (
           <div className="w-full h-56 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
@@ -293,6 +310,7 @@ export default function PersonalWeekComparison({
                   stroke="#94A3B8"
                   fontSize={10}
                   tickLine={false}
+                  domain={mode === "activity" ? [0, 100] : [0, "auto"]}
                   tickFormatter={(val) => (mode === "hours" ? `${val}h` : `${val}%`)}
                 />
                 <Tooltip content={<CustomWeekTooltip />} cursor={{ fill: "rgba(99, 102, 241, 0.06)" }} />

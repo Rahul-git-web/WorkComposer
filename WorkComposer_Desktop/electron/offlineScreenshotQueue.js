@@ -1156,16 +1156,22 @@ function enqueueScreenshot(sourceFilePath, metadata, options = {}) {
     }
   }
 
+  const rawScore = Number(metadata.activityScore);
+  const clampedScore = Number.isFinite(rawScore)
+    ? Math.min(100, Math.max(0, Math.round(rawScore)))
+    : 0;
+
   const metaRecord = {
     id,
+    idempotencyKey: metadata.idempotencyKey || id,
     userId: metadata.userId || null,
     capturedAt: metadata.capturedAt || new Date().toISOString(),
     appName: metadata.appName || "",
     windowTitle: metadata.windowTitle || "",
-    keyPresses: Number(metadata.keyPresses || 0),
-    mouseClicks: Number(metadata.mouseClicks || 0),
-    mouseMoves: Number(metadata.mouseMoves || 0),
-    activityScore: Number(metadata.activityScore || 0),
+    keyPresses: Math.max(0, Number(metadata.keyPresses || 0)),
+    mouseClicks: Math.max(0, Number(metadata.mouseClicks || 0)),
+    mouseMoves: Math.max(0, Number(metadata.mouseMoves || 0)),
+    activityScore: clampedScore,
     project: metadata.project || "",
     task: metadata.task || "",
     retryCount: Number(metadata.retryCount || 0),
@@ -1223,11 +1229,19 @@ async function processQueue(uploaderFn, authContext) {
   try {
     purgeExpiredItems(currentUserId);
     const items = listQueueItems(currentUserId);
+    const nowMs = Date.now();
 
     items.sort((a, b) => a.capturedAt - b.capturedAt);
 
     for (const item of items) {
       if (!item.userId || item.userId !== currentUserId) {
+        continue;
+      }
+
+      if (item.meta?.nextRetryAt && nowMs < Number(item.meta.nextRetryAt)) {
+        hasFailures = true;
+        const remainingDelay = Math.max(1000, Number(item.meta.nextRetryAt) - nowMs);
+        if (remainingDelay < minNextDelay) minNextDelay = remainingDelay;
         continue;
       }
 
@@ -1252,8 +1266,9 @@ async function processQueue(uploaderFn, authContext) {
           if (item.meta.retryCount >= MAX_RETRIES) {
             moveToDeadLetter(item, "MAX_RETRIES_EXCEEDED", currentUserId);
           } else {
-            safeAtomicWriteJson(item.metaPath, item.meta);
             const delay = getBackoffDelay(item.meta.retryCount);
+            item.meta.nextRetryAt = Date.now() + delay;
+            safeAtomicWriteJson(item.metaPath, item.meta);
             if (delay < minNextDelay) minNextDelay = delay;
           }
         }
@@ -1265,10 +1280,11 @@ async function processQueue(uploaderFn, authContext) {
         if (item.meta.retryCount >= MAX_RETRIES) {
           moveToDeadLetter(item, "MAX_RETRIES_EXCEEDED", currentUserId);
         } else {
+          const delay = getBackoffDelay(item.meta.retryCount);
+          item.meta.nextRetryAt = Date.now() + delay;
           try {
             safeAtomicWriteJson(item.metaPath, item.meta);
           } catch {}
-          const delay = getBackoffDelay(item.meta.retryCount);
           if (delay < minNextDelay) minNextDelay = delay;
         }
       }

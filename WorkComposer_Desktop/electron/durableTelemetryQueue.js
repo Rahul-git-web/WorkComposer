@@ -404,6 +404,44 @@ class DurableTelemetryQueue {
    * @param {Object} [options.httpClient=axios] Injected HTTP client for testing
    * @returns {Promise<{ delivered: number, remaining: number, errors: number }>}
    */
+  _updateQueueItem(queueFilePath, idempotencyKey, updaterFn) {
+    try {
+      const currentItems = this._readQueueSafely(queueFilePath);
+      const idx = currentItems.findIndex(
+        (entry) => entry.idempotencyKey === idempotencyKey
+      );
+      if (idx === -1) return null;
+
+      const updated = updaterFn(currentItems[idx]);
+      if (updated === null) {
+        currentItems.splice(idx, 1);
+      } else {
+        currentItems[idx] = updated;
+      }
+      this._writeQueueAtomically(queueFilePath, currentItems);
+      return updated;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Drains and transmits pending telemetry summaries to the backend.
+   *
+   * Controlled Delivery Guarantees:
+   * - Enforces at-least-once submission with database-enforced idempotency.
+   * - Concurrency guard: prevents multiple overlapping flush runs.
+   * - Exponential backoff with jitter and maximum delay cap.
+   * - Safe duplicate acknowledgement handling.
+   * - Strict tenant and user boundary protection.
+   *
+   * @param {Object} options
+   * @param {string} options.apiBaseUrl
+   * @param {string} options.authToken
+   * @param {string} [options.activeUserId]
+   * @param {Object} [options.httpClient=axios] Injected HTTP client for testing
+   * @returns {Promise<{ delivered: number, remaining: number, errors: number }>}
+   */
   async processQueue(options = {}) {
     if (this.isProcessing) {
       return { delivered: 0, remaining: this.getQueueLength(), errors: 0, skipped: true };
@@ -486,23 +524,33 @@ class DurableTelemetryQueue {
             break;
           }
 
-          // Transient network failure or HTTP 5xx: Apply exponential backoff
-          item.attempts = (item.attempts || 0) + 1;
-          item.lastAttemptAt = new Date().toISOString();
-          item.lastError = postErr.message;
+          // Transient network failure or HTTP 5xx: Apply exponential backoff up to maxRetries
+          const nextAttempts = (item.attempts || 0) + 1;
+          if (nextAttempts >= this.maxRetries) {
+            console.error(
+              `[DURABLE_TELEMETRY_QUEUE] Max retries (${this.maxRetries}) reached for ${item.idempotencyKey}. Dropping permanently failed item.`
+            );
+            this._updateQueueItem(paths.queueFilePath, item.idempotencyKey, () => null);
+            continue;
+          }
 
-          const backoffExp = Math.min(item.attempts - 1, 6);
+          const backoffExp = Math.min(nextAttempts - 1, 6);
           const jitter = Math.floor(Math.random() * 1000);
           const delayMs = Math.min(
             this.baseRetryDelayMs * Math.pow(2, backoffExp) + jitter,
             this.maxRetryDelayMs
           );
-          item.nextRetryAt = Date.now() + delayMs;
+          const nextRetryAt = Date.now() + delayMs;
 
-          // Persist retry state back to disk
-          try {
-            this._writeQueueAtomically(paths.queueFilePath, items);
-          } catch {}
+          // Re-read fresh queue state before persisting retry metadata so we never
+          // resurrect acknowledged items or overwrite newly enqueued entries
+          this._updateQueueItem(paths.queueFilePath, item.idempotencyKey, (curr) => ({
+            ...curr,
+            attempts: nextAttempts,
+            lastAttemptAt: new Date().toISOString(),
+            lastError: postErr.message,
+            nextRetryAt,
+          }));
 
           // Schedule next retry
           this.scheduleRetry(() => {

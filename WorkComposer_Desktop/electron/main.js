@@ -710,20 +710,33 @@ function handleActivityResumeInput() {
   }
 }
 
+function resetInputCounters() {
+  keyPresses = 0;
+  mouseClicks = 0;
+  mouseMoves = 0;
+  screenshotKeyPresses = 0;
+  screenshotMouseClicks = 0;
+  screenshotMouseMoves = 0;
+}
+
 uIOhook.on("click", () => {
   devLog("CLICK DETECTED");
 
-  mouseClicks++;
-  screenshotMouseClicks++;
-  eventGapTracker.recordEvent("click");
+  if (isTracking && !isOnBreak) {
+    mouseClicks++;
+    screenshotMouseClicks++;
+    eventGapTracker.recordEvent("click");
+  }
 
   handleActivityResumeInput();
 });
 
 uIOhook.on("keydown", () => {
-  keyPresses++;
-  screenshotKeyPresses++;
-  eventGapTracker.recordEvent("keydown");
+  if (isTracking && !isOnBreak) {
+    keyPresses++;
+    screenshotKeyPresses++;
+    eventGapTracker.recordEvent("keydown");
+  }
 
   handleActivityResumeInput();
 });
@@ -739,9 +752,11 @@ uIOhook.on("mousemove", () => {
   devLog("MOUSE MOVE");
 
   lastMouseMoveUpdate = now;
-  mouseMoves++;
-  screenshotMouseMoves++;
-  eventGapTracker.recordEvent("mousemove");
+  if (isTracking && !isOnBreak) {
+    mouseMoves++;
+    screenshotMouseMoves++;
+    eventGapTracker.recordEvent("mousemove");
+  }
 
   handleActivityResumeInput();
 });
@@ -1729,6 +1744,7 @@ async function startTracking(projectId = null, taskId = null) {
   devLog("WITHIN SHIFT:", isWithinCurrentShift());
   devLog("WITHIN BREAK:", isWithinScheduledBreak());
 
+  resetInputCounters();
   isTracking = true;
   isOnBreak = false;
   lastBreakContext = null;
@@ -1777,7 +1793,14 @@ async function startTracking(projectId = null, taskId = null) {
 
 function stopTracking(options = {}) {
   devLog("STOP TRACKING RECEIVED", options);
+  const wasTracking = isTracking;
   const stoppedForBreakMode = Boolean(options?.isBreak);
+
+  if (wasTracking && authToken && (keyPresses > 0 || mouseClicks > 0 || mouseMoves > 0)) {
+    void sendActivity();
+  }
+  resetInputCounters();
+
   isTracking = false;
   isOnBreak = stoppedForBreakMode;
   if (!stoppedForBreakMode) {
@@ -1900,7 +1923,12 @@ ipcMain.on("show-main-window", () => {
   mainWindow.focus();
 });
 
-async function uploadScreenshot(filePath, metadata = null) {
+async function uploadScreenshot(
+  filePath,
+  metadata = null,
+  liveIdempotencyKey = null,
+  liveCapturedAt = null,
+) {
   try {
     if (!authToken) {
       return false;
@@ -1935,21 +1963,33 @@ async function uploadScreenshot(filePath, metadata = null) {
       payload.mouseMoves !== undefined
         ? payload.mouseMoves
         : screenshotMouseMoves;
-    const totalActions = keyPresses + mouseClicks + mouseMoves;
-    const activityScore =
+    const totalActions = Math.max(0, keyPresses + mouseClicks + mouseMoves);
+    const rawActivityScore =
       payload.activityScore !== undefined
-        ? payload.activityScore
-        : Math.min(Math.round((totalActions / 50) * 100), 100);
+        ? Number(payload.activityScore)
+        : Math.round((totalActions / 50) * 100);
+    const activityScore = Number.isFinite(rawActivityScore)
+      ? Math.min(100, Math.max(0, Math.round(rawActivityScore)))
+      : 0;
 
-    formData.append("keyPresses", keyPresses);
-    formData.append("mouseClicks", mouseClicks);
-    formData.append("mouseMoves", mouseMoves);
+    formData.append("keyPresses", Math.max(0, Number(keyPresses) || 0));
+    formData.append("mouseClicks", Math.max(0, Number(mouseClicks) || 0));
+    formData.append("mouseMoves", Math.max(0, Number(mouseMoves) || 0));
     formData.append("activityScore", activityScore);
 
-    formData.append("project", payload.project || currentProjectId || "");
-    formData.append("task", payload.task || currentTaskId || "");
-    if (payload.capturedAt) {
-      formData.append("capturedAt", payload.capturedAt);
+    const projectVal = metadata ? (payload.project || "") : (currentProjectId || "");
+    const taskVal = metadata ? (payload.task || "") : (currentTaskId || "");
+    formData.append("project", projectVal);
+    formData.append("task", taskVal);
+
+    const capturedAtValue = payload.capturedAt || liveCapturedAt;
+    if (capturedAtValue) {
+      formData.append("capturedAt", capturedAtValue);
+    }
+
+    const idempotencyKeyValue = payload.idempotencyKey || payload.id || liveIdempotencyKey;
+    if (idempotencyKeyValue) {
+      formData.append("idempotencyKey", idempotencyKeyValue);
     }
 
     const response = await axios.post(
@@ -2122,11 +2162,16 @@ async function captureScreenshot() {
     await blurScreenshot(filePath);
 
     const activeApp = await getActiveApp();
-    const totalActions =
-      screenshotKeyPresses + screenshotMouseClicks + screenshotMouseMoves;
-    const activityScore = Math.min(Math.round((totalActions / 50) * 100), 100);
+    const totalActions = Math.max(
+      0,
+      screenshotKeyPresses + screenshotMouseClicks + screenshotMouseMoves,
+    );
+    const activityScore = Math.min(100, Math.max(0, Math.round((totalActions / 50) * 100)));
+    const shotId = `shot_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
 
     const metadata = {
+      id: shotId,
+      idempotencyKey: shotId,
       userId: activeUserId,
       capturedAt: new Date().toISOString(),
       appName: activeApp.appName || "",
@@ -2139,7 +2184,12 @@ async function captureScreenshot() {
       task: currentTaskId || "",
     };
 
-    const uploaded = await uploadScreenshot(filePath, null);
+    const uploaded = await uploadScreenshot(
+      filePath,
+      null,
+      metadata.idempotencyKey,
+      metadata.capturedAt,
+    );
 
     if (uploaded) {
       try {
@@ -2149,7 +2199,7 @@ async function captureScreenshot() {
     } else {
       devLog("SCREENSHOT UPLOAD FAILED — ENQUEUEING IN OFFLINE QUEUE");
       try {
-        offlineQueue.enqueueScreenshot(filePath, metadata);
+        offlineQueue.enqueueScreenshot(filePath, metadata, { id: shotId });
         screenshotKeyPresses = 0;
         screenshotMouseClicks = 0;
         screenshotMouseMoves = 0;
@@ -2158,6 +2208,9 @@ async function captureScreenshot() {
         } catch {}
       } catch (queueErr) {
         logError(queueErr, "OFFLINE QUEUE ENQUEUE");
+        screenshotKeyPresses = 0;
+        screenshotMouseClicks = 0;
+        screenshotMouseMoves = 0;
         // Rescue screenshot to durable storage before any cleanup only if not storage exhaustion or backpressure
         if (queueErr.code !== "OFFLINE_QUEUE_FULL" && queueErr.code !== "INSUFFICIENT_HOST_STORAGE") {
           try {

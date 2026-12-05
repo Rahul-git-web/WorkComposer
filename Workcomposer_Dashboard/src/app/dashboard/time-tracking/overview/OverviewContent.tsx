@@ -365,7 +365,10 @@ export default function OverviewContent({
       })();
 
       const userActivity = activityMap?.[item.id] ?? item.activityScore;
-      const activityDisplay = typeof userActivity === "number" ? `${userActivity}%` : "—";
+      const activityDisplay =
+        typeof userActivity === "number" && Number.isFinite(userActivity)
+          ? `${Math.min(100, Math.max(0, Math.round(userActivity)))}%`
+          : "—";
 
       const userProd = productivityMap?.[item.id];
       const prodDisplay = typeof userProd === "number" ? `${userProd}%` : "—";
@@ -415,6 +418,8 @@ export default function OverviewContent({
     let contributors = 0;
     let activitySum = 0;
     let activityCount = 0;
+    let weightedActivitySum = 0;
+    let weightedWorkSum = 0;
 
     for (const item of data) {
       const isCurrentUser = String(item.id) === String(user?._id || user?.id);
@@ -433,8 +438,13 @@ export default function OverviewContent({
 
       const actScore = activityMap?.[item.id] ?? item.activityScore;
       if (typeof actScore === "number" && Number.isFinite(actScore)) {
-        activitySum += actScore;
+        const clampedScore = Math.min(100, Math.max(0, actScore));
+        activitySum += clampedScore;
         activityCount += 1;
+        if (itemWorked > 0) {
+          weightedActivitySum += clampedScore * itemWorked;
+          weightedWorkSum += itemWorked;
+        }
       }
     }
 
@@ -443,6 +453,12 @@ export default function OverviewContent({
 
     const avgSec = contributors > 0 ? Math.round(workedSec / contributors) : 0;
     const breakRatio = workedSec > 0 ? Math.round((breakSec / workedSec) * 100) : 0;
+    const avgActivityPct =
+      weightedWorkSum > 0
+        ? Math.round(weightedActivitySum / weightedWorkSum)
+        : activityCount > 0
+        ? Math.round(activitySum / activityCount)
+        : null;
 
     return {
       totalWorkedSeconds: workedSec,
@@ -453,7 +469,7 @@ export default function OverviewContent({
       totalWorkedFormatted: formatDuration(workedSec),
       totalBreakFormatted: formatDuration(breakSec),
       breakPercentageOfWorked: breakRatio,
-      avgActivityFormatted: activityCount > 0 ? `${Math.round(activitySum / activityCount)}%` : "—",
+      avgActivityFormatted: avgActivityPct !== null ? `${avgActivityPct}%` : "—",
     };
   }, [data, user, isSingleDayToday, isTracking, displayedWorkSeconds, activityMap]);
 
@@ -1156,6 +1172,7 @@ export default function OverviewContent({
                         <UserAnalyticsSection
                           userId={item.id}
                           selectedDate={reportRange.startDate}
+                          endDate={reportRange.endDate}
                           workTime={item.workTime}
                           userName={item.name}
                           breakTime={item.breakTime}

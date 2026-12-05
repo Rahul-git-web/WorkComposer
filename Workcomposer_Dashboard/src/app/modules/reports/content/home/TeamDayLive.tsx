@@ -282,8 +282,6 @@ export default function TeamDayLive({
           : undefined;
 
       const hasTelemetry = rawTelemetryScore !== undefined && !isNaN(rawTelemetryScore);
-      const hasProdRecord = Boolean(uProd && typeof uProd === "object");
-      const rawProdScore = uProd?.productivePercent !== undefined ? Number(uProd.productivePercent) : undefined;
 
       let activityScore: number | null = null;
       let activityMeasured = false;
@@ -293,15 +291,11 @@ export default function TeamDayLive({
         activityScore = null;
         activityMeasured = false;
       } else if (hasTelemetry) {
-        // Confirmed measured input telemetry from backend (/api/attendance)
-        activityScore = rawTelemetryScore;
-        activityMeasured = true;
-      } else if (hasProdRecord && rawProdScore !== undefined && !isNaN(rawProdScore)) {
-        // Fallback for environments reporting scalar productivity score
-        activityScore = rawProdScore;
+        // Confirmed measured input telemetry from backend (/api/attendance or /api/sessions/overview)
+        activityScore = Math.min(100, Math.max(0, Math.round(rawTelemetryScore)));
         activityMeasured = true;
       } else if (workSecs > 0) {
-        // Tracked time, but activity data unavailable or missing
+        // Tracked time, but input activity telemetry unavailable or missing — do NOT substitute productivity %
         activityScore = null;
         activityMeasured = false;
       } else {
@@ -981,7 +975,10 @@ export default function TeamDayLive({
                               : "bg-transparent"
                           }`}
                           style={{
-                            width: typeof emp.activityScore === "number" ? `${Math.min(100, emp.activityScore)}%` : "0%",
+                            width:
+                              typeof emp.activityScore === "number"
+                                ? `${Math.max(0, Math.min(100, emp.activityScore))}%`
+                                : "0%",
                           }}
                         />
                       </div>

@@ -54,6 +54,36 @@ export const uploadScreenshot = async (req, res) => {
       }
     }
 
+    const parsedCapturedAt =
+      req.body.capturedAt && !isNaN(new Date(req.body.capturedAt).getTime())
+        ? new Date(req.body.capturedAt)
+        : null;
+
+    // Prevent duplicate uploads/records when offline retries replay the same capturedAt timestamp
+    if (callerUserId && parsedCapturedAt) {
+      try {
+        const existingShots = await screenshotRepository.find(
+          {
+            userId: callerUserId,
+            capturedAt: parsedCapturedAt,
+          },
+          { limit: 1 }
+        );
+        if (Array.isArray(existingShots) && existingShots.length > 0) {
+          try {
+            if (req.file.path && fs.existsSync(req.file.path)) {
+              fs.unlinkSync(req.file.path);
+            }
+          } catch { }
+          return res.status(200).json({
+            success: true,
+            screenshot: existingShots[0],
+            duplicate: true,
+          });
+        }
+      } catch { }
+    }
+
     const result = await cloudinary.uploader.upload(req.file.path, {
       folder: "workcomposer/screenshots",
     });
@@ -74,6 +104,15 @@ export const uploadScreenshot = async (req, res) => {
       }
     }
 
+    const safeNonNegativeInt = (val) => {
+      const num = Number(val);
+      return Number.isFinite(num) ? Math.max(0, Math.round(num)) : 0;
+    };
+    const rawActivityScore = Number(req.body.activityScore);
+    const clampedActivityScore = Number.isFinite(rawActivityScore)
+      ? Math.min(100, Math.max(0, Math.round(rawActivityScore)))
+      : 0;
+
     const screenshot = await screenshotRepository.create({
       userId: callerUserId,
       user: callerUserId,
@@ -85,13 +124,11 @@ export const uploadScreenshot = async (req, res) => {
       publicId: result.public_id,
       appName: req.body.appName || "",
       windowTitle: req.body.windowTitle || "",
-      keyPresses: Number(req.body.keyPresses || 0),
-      mouseClicks: Number(req.body.mouseClicks || 0),
-      mouseMoves: Number(req.body.mouseMoves || 0),
-      activityScore: Number(req.body.activityScore || 0),
-      capturedAt: req.body.capturedAt && !isNaN(new Date(req.body.capturedAt).getTime())
-        ? new Date(req.body.capturedAt)
-        : new Date(),
+      keyPresses: safeNonNegativeInt(req.body.keyPresses),
+      mouseClicks: safeNonNegativeInt(req.body.mouseClicks),
+      mouseMoves: safeNonNegativeInt(req.body.mouseMoves),
+      activityScore: clampedActivityScore,
+      capturedAt: parsedCapturedAt || new Date(),
     });
 
     fs.unlinkSync(req.file.path);

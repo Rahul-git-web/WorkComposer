@@ -301,6 +301,7 @@ export function detectRepeatedPatterns({
   maxIntervalGapMs = 15000,
   windowStart = null,
   windowEnd = null,
+  timezone = FALLBACK_TIMEZONE,
 }) {
   if (!Array.isArray(activities) || activities.length < minConsecutiveIntervals) {
     return {
@@ -439,9 +440,17 @@ export function detectRepeatedPatterns({
     const windowStart = new Date(firstTime);
     const windowEnd = new Date(lastTime);
 
-    // Map to half-hour bucket
-    const bucketHour = windowStart.getUTCHours();
-    const bucketMin = windowStart.getUTCMinutes() < 30 ? "00" : "30";
+    // Map to half-hour bucket in resolved target timezone
+    const resolvedTz = isValidTimezone(timezone) ? normalizeTimezone(timezone) : FALLBACK_TIMEZONE;
+    const tzParts = new Intl.DateTimeFormat("en-US", {
+      timeZone: resolvedTz,
+      hour: "numeric",
+      minute: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(windowStart);
+    const bucketHour = parseInt(tzParts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
+    const bucketMinute = parseInt(tzParts.find((p) => p.type === "minute")?.value ?? "0", 10);
+    const bucketMin = bucketMinute < 30 ? "00" : "30";
     const bucketKey = `${bucketHour}:${bucketMin}`;
 
     if (!bucketPatterns[bucketKey]) {
@@ -1493,6 +1502,7 @@ export async function generateTeamDayObservations({ organizationId, userIds = []
       maxIntervalGapMs: 15000,
       windowStart: dayStart,
       windowEnd: dayEnd,
+      timezone,
     });
 
     // Evaluate Session Integrity

@@ -58,21 +58,27 @@ export default function SessionDetailsModal({
         );
     }, [detailsData?.screenshots]);
 
-    const highActivity = screenshots.filter(
+    const scoredShots = screenshots.filter(
+        (s: any) =>
+            typeof s?.activityScore === "number" &&
+            Number.isFinite(s.activityScore)
+    );
+
+    const highActivity = scoredShots.filter(
         (s: any) => s.activityScore >= 70
     ).length;
 
-    const mediumActivity = screenshots.filter(
+    const mediumActivity = scoredShots.filter(
         (s: any) =>
             s.activityScore >= 40 &&
             s.activityScore < 70
     ).length;
 
-    const lowActivity = screenshots.filter(
+    const lowActivity = scoredShots.filter(
         (s: any) => s.activityScore < 40
     ).length;
 
-    const totalShots = screenshots.length;
+    const totalShots = scoredShots.length;
 
     const highPercent =
         totalShots > 0
@@ -181,47 +187,56 @@ export default function SessionDetailsModal({
                                     Activity Levels
                                 </div>
 
-                                <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                    <div
-                                        className={
-                                            detailsData?.activityScore >= 70
-                                                ? "h-full bg-green-500"
-                                                : detailsData?.activityScore >= 40
-                                                    ? "h-full bg-amber-500"
-                                                    : "h-full bg-red-500"
-                                        }
-                                        style={{
-                                            width: `${detailsData?.activityScore || 0}%`,
-                                        }}
-                                    />
+                                {(() => {
+                                    const hasSessionScore =
+                                        typeof detailsData?.activityScore === "number" &&
+                                        Number.isFinite(detailsData.activityScore);
+                                    const clampedSessionScore = hasSessionScore
+                                        ? Math.min(100, Math.max(0, Math.round(detailsData.activityScore)))
+                                        : 0;
+                                    const resolvedIdle =
+                                        typeof detailsData?.idleTime === "number" &&
+                                            Number.isFinite(detailsData.idleTime)
+                                            ? Math.min(100, Math.max(0, Math.round(detailsData.idleTime)))
+                                            : hasSessionScore
+                                                ? Math.max(0, 100 - clampedSessionScore)
+                                                : 0;
+                                    const barClass =
+                                        clampedSessionScore >= 70
+                                            ? "h-full bg-green-500"
+                                            : clampedSessionScore >= 40
+                                                ? "h-full bg-amber-500"
+                                                : "h-full bg-red-500";
+                                    const textClass =
+                                        clampedSessionScore >= 70
+                                            ? "text-green-600 dark:text-green-400 font-medium"
+                                            : clampedSessionScore >= 40
+                                                ? "text-amber-600 dark:text-amber-400 font-medium"
+                                                : "text-red-600 dark:text-red-400 font-medium";
 
-                                </div>
+                                    return (
+                                        <>
+                                            <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                                <div
+                                                    className={barClass}
+                                                    style={{
+                                                        width: `${clampedSessionScore}%`,
+                                                    }}
+                                                />
+                                            </div>
 
-                                <div className="flex justify-between mt-1.5 text-xs font-semibold">
+                                            <div className="flex justify-between mt-1.5 text-xs font-semibold">
+                                                <span className={textClass}>
+                                                    {hasSessionScore ? `${clampedSessionScore}% active` : "— active"}
+                                                </span>
 
-                                    <span
-                                        className={
-                                            detailsData?.activityScore >= 70
-                                                ? "text-green-600 dark:text-green-400 font-medium"
-                                                : detailsData?.activityScore >= 40
-                                                    ? "text-amber-600 dark:text-amber-400 font-medium"
-                                                    : "text-red-600 dark:text-red-400 font-medium"
-                                        }
-                                    >
-                                        {detailsData?.activityScore || 0}% active
-                                    </span>
-
-                                    <span className="text-slate-500 dark:text-slate-400">
-                                        {detailsData?.idleTime ??
-                                            Math.max(
-                                                0,
-                                                100 -
-                                                    (detailsData?.activityScore ?? 0)
-                                            )}
-                                        % idle
-                                    </span>
-
-                                </div>
+                                                <span className="text-slate-500 dark:text-slate-400">
+                                                    {hasSessionScore ? `${resolvedIdle}% idle` : "— idle"}
+                                                </span>
+                                            </div>
+                                        </>
+                                    );
+                                })()}
 
                             </div>
 
@@ -438,34 +453,54 @@ hover:-translate-y-0.5
 
                                         </div>
 
-                                        <span
-                                            className={
-                                                shot.activityScore >= 70
-                                                    ? "text-green-600 dark:text-green-400"
-                                                    : shot.activityScore >= 40
-                                                        ? "text-amber-500 dark:text-amber-400"
-                                                        : "text-red-500 dark:text-red-400"
-                                            }
-                                        >
-                                            {shot.activityScore}%
-                                        </span>
+                                        {(() => {
+                                            const hasShotScore =
+                                                typeof shot?.activityScore === "number" &&
+                                                Number.isFinite(shot.activityScore);
+                                            const shotScore = hasShotScore
+                                                ? Math.min(100, Math.max(0, Math.round(shot.activityScore)))
+                                                : 0;
+                                            return (
+                                                <span
+                                                    className={
+                                                        shotScore >= 70
+                                                            ? "text-green-600 dark:text-green-400"
+                                                            : shotScore >= 40
+                                                                ? "text-amber-500 dark:text-amber-400"
+                                                                : "text-red-500 dark:text-red-400"
+                                                    }
+                                                >
+                                                    {hasShotScore ? `${shotScore}%` : "—"}
+                                                </span>
+                                            );
+                                        })()}
 
                                     </div>
 
                                     <div className="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
 
-                                        <div
-                                            className={
-                                                shot.activityScore >= 70
-                                                    ? "h-full bg-green-500"
-                                                    : shot.activityScore >= 40
-                                                        ? "h-full bg-amber-500"
-                                                        : "h-full bg-red-500"
-                                            }
-                                            style={{
-                                                width: `${shot.activityScore}%`,
-                                            }}
-                                        />
+                                        {(() => {
+                                            const hasShotScore =
+                                                typeof shot?.activityScore === "number" &&
+                                                Number.isFinite(shot.activityScore);
+                                            const shotScore = hasShotScore
+                                                ? Math.min(100, Math.max(0, Math.round(shot.activityScore)))
+                                                : 0;
+                                            return (
+                                                <div
+                                                    className={
+                                                        shotScore >= 70
+                                                            ? "h-full bg-green-500"
+                                                            : shotScore >= 40
+                                                                ? "h-full bg-amber-500"
+                                                                : "h-full bg-red-500"
+                                                    }
+                                                    style={{
+                                                        width: `${shotScore}%`,
+                                                    }}
+                                                />
+                                            );
+                                        })()}
 
                                     </div>
 
