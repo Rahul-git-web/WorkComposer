@@ -192,10 +192,10 @@ const ProductivityPage = () => {
             <div className='py-10 flex-1'>
                 <div className='mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-8'>
                     <div className='min-h-[calc(100vh-250px)] px-2 sm:px-4 my-2 py-4 rounded-lg bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-sm'>
-                        <div className='max-w-7xl mx-auto p-6'>
+                        <div className='max-w-7xl mx-auto p-4 sm:p-6'>
                             <div>
                                 <div className='mb-6'>
-                                    <div className='flex items-center justify-between mb-2'>
+                                    <div className='flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-2'>
                                         <div>
                                             <h1 className='text-2xl font-semibold text-gray-900 dark:text-white'>App Tracking Configuration</h1>
                                             <p className='text-sm text-gray-600 dark:text-gray-400 mt-1'>Manage how applications are tracked and categorized</p>
@@ -212,7 +212,7 @@ const ProductivityPage = () => {
                                             </button>
                                         </div>
                                     </div>
-                                    <div className='flex gap-4 mt-4 text-sm text-gray-600 dark:text-gray-400'>
+                                    <div className='flex flex-wrap gap-x-4 gap-y-2 mt-4 text-sm text-gray-600 dark:text-gray-400'>
                                         <span>
                                             <span className='font-medium text-gray-900 dark:text-white'>
                                                 {stats.productive}{" "}
@@ -252,9 +252,10 @@ const ProductivityPage = () => {
 
                                 <div className='bg-white dark:bg-[#0F172A] rounded-lg shadow-sm border border-gray-200 dark:border-[#22324D] mb-4'>
                                     <div className='p-4 border-b border-gray-200 dark:border-gray-800'>
-                                        <div className='flex items-center justify-between gap-4'>
-                                            <div className='flex gap-1 bg-gray-100 dark:bg-slate-800 rounded-lg p-1'>
+                                        <div className='flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between'>
+                                            <div className='flex flex-wrap gap-1 bg-gray-100 dark:bg-slate-800 rounded-lg p-1'>
                                                 <button
+                                                    type='button'
                                                     onClick={() => {
                                                         setSelectedCategory("all");
                                                         setPage(1);
@@ -268,6 +269,7 @@ const ProductivityPage = () => {
                                                     <span className="text-gray-400"> ({stats.total}) </span>
                                                 </button>
                                                 <button
+                                                    type='button'
                                                     onClick={() => {
                                                         setSelectedCategory("productive");
                                                         setPage(1);
@@ -281,6 +283,7 @@ const ProductivityPage = () => {
                                                     <span className="text-gray-400"> ({stats.productive}) </span>
                                                 </button>
                                                 <button
+                                                    type='button'
                                                     onClick={() => {
                                                         setSelectedCategory("neutral");
                                                         setPage(1);
@@ -294,6 +297,7 @@ const ProductivityPage = () => {
                                                     <span className="text-gray-400"> ({stats.neutral}) </span>
                                                 </button>
                                                 <button
+                                                    type='button'
                                                     onClick={() => {
                                                         setSelectedCategory("unproductive");
                                                         setPage(1);
@@ -307,6 +311,7 @@ const ProductivityPage = () => {
                                                     <span className="text-gray-400"> ({stats.unproductive}) </span>
                                                 </button>
                                                 <button
+                                                    type='button'
                                                     onClick={() => {
                                                         setSelectedCategory("blacklisted");
                                                         setPage(1);
@@ -321,7 +326,7 @@ const ProductivityPage = () => {
                                                 </button>
                                             </div>
 
-                                            <div className='relative w-80'>
+                                            <div className='relative w-full lg:w-80'>
                                                 <Search className='absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400' />
                                                 <input
                                                     type="text"
@@ -337,7 +342,7 @@ const ProductivityPage = () => {
                                         </div>
 
                                         {selectedIds.length > 0 && (
-                                            <div className='mt-3 flex items-center justify-between rounded-lg border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/70 dark:bg-indigo-950/30 px-4 py-2 text-sm'>
+                                            <div className='mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/70 dark:bg-indigo-950/30 px-4 py-2 text-sm'>
                                                 <span className='font-medium text-indigo-900 dark:text-indigo-200'>
                                                     {selectedIds.length} application{selectedIds.length === 1 ? "" : "s"} selected
                                                 </span>

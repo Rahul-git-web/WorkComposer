@@ -56,7 +56,7 @@ export default function BillingPage() {
     }, [searchParams]);
 
     return (
-        <div className="space-y-6 p-10">
+        <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
 
             <div>
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
@@ -71,9 +71,10 @@ export default function BillingPage() {
             {/* Tabs */}
 
             <div className="border-b border-gray-200 dark:border-gray-800">
-                <nav className="flex gap-8">
+                <nav className="flex flex-wrap gap-4 sm:gap-8">
 
                     <button
+                        type="button"
                         onClick={() => setActiveTab("overview")}
                         className={`pb-3 text-sm font-medium transition ${activeTab === "overview"
                             ? "text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400 font-semibold"
@@ -84,6 +85,7 @@ export default function BillingPage() {
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => setActiveTab("subscription")}
                         className={`pb-3 text-sm font-medium transition ${activeTab === "subscription"
                             ? "text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400 font-semibold"
@@ -94,6 +96,7 @@ export default function BillingPage() {
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => setActiveTab("payment")}
                         className={`pb-3 text-sm font-medium transition ${activeTab === "payment"
                             ? "text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400 font-semibold"
@@ -104,6 +107,7 @@ export default function BillingPage() {
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => setActiveTab("invoices")}
                         className={`pb-3 text-sm font-medium transition ${activeTab === "invoices"
                             ? "text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400 font-semibold"

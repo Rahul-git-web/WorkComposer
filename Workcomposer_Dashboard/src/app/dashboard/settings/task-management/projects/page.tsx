@@ -83,7 +83,7 @@ const ProjectPage = () => {
             <div className="py-10 flex-1">
                 <div className="mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-8">
                     <div className="min-h-[calc(100vh-250px)] px-2 sm:px-4 my-2 py-4 rounded-lg bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-sm">
-                        <div className="space-y-8 max-w-7xl mx-auto pb-12">
+                        <div className="space-y-8 max-w-7xl mx-auto p-4 sm:p-6 pb-12">
                             <div className="border-b border-gray-200 dark:border-gray-800 pb-6">
                                 <h3 className="text-2xl font-semibold text-gray-900 dark:text-white">
                                     Task Management Settings
@@ -93,16 +93,16 @@ const ProjectPage = () => {
                                 </p>
                             </div>
 
-                            <div className="mb-10">
+                            <div className="mb-10 overflow-x-auto">
                                 <table className="min-w-full">
                                     <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
                                         <tr>
-                                            <td className="py-5 px-6 text-gray-700 dark:text-gray-300">
+                                            <td className="py-5 px-3 sm:px-6 text-gray-700 dark:text-gray-300">
                                                 <div className="font-medium text-gray-900 dark:text-white text-base">
                                                     Notify the user via email when a task is assigned
                                                 </div>
                                             </td>
-                                            <td className="py-5 px-4 min-w-40 max-w-xs">
+                                            <td className="py-5 px-3 sm:px-4 whitespace-nowrap">
                                                 <div className="flex items-center space-x-3">
                                                     <button
                                                         type="button"
@@ -131,7 +131,7 @@ const ProjectPage = () => {
                                                     </span>
                                                 </div>
                                             </td>
-                                            <td className="py-5 px-4 w-48"></td>
+                                            <td className="hidden lg:table-cell py-5 px-4 lg:w-48"></td>
                                         </tr>
                                     </tbody>
                                 </table>

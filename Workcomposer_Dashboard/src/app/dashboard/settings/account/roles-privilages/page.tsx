@@ -197,14 +197,14 @@ export default function RolesPage() {
 
     if (loading) {
         return (
-            <div className="max-w-7xl mx-auto px-6 py-6">
+            <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
                 <SettingsLoading />
             </div>
         );
     }
 
     return (
-        <div className="max-w-7xl mx-auto px-6 py-6">
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
 
             {/* Header */}
 
@@ -220,13 +220,13 @@ export default function RolesPage() {
 
             {/* Main Card */}
 
-            <div className="h-[calc(100vh-180px)] overflow-hidden rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm">
+            <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm lg:h-[calc(100vh-180px)]">
 
                 <div className="grid h-full grid-cols-12">
 
                     {/* Left Panel */}
 
-                    <div className="col-span-3 border-r border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A]">
+                    <div className="col-span-12 border-b border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] lg:col-span-3 lg:border-b-0 lg:border-r">
 
                         <div className="p-4 border-b border-gray-100 dark:border-gray-800">
 
@@ -287,15 +287,15 @@ export default function RolesPage() {
 
                     {/* Right Panel */}
 
-                    <div className="col-span-9 flex min-h-0 flex-col">
+                    <div className="col-span-12 flex min-h-0 flex-col lg:col-span-9">
 
-                        <div className="border-b border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] px-8 py-4">
+                        <div className="border-b border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] px-4 py-4 sm:px-8">
 
                             <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                                 {selectedRole?.name || "Role"}
                             </h2>
 
-                            <div className="mt-1 flex items-center text-sm gap-4 text-gray-500 dark:text-gray-400">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500 dark:text-gray-400">
 
                                 <div className="flex items-center gap-2">
                                     <span>👥</span>
@@ -317,15 +317,16 @@ export default function RolesPage() {
 
                         </div>
 
-                        <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] px-8 py-4">
+                        <div className="flex flex-col gap-3 border-b border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] px-4 py-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
 
                             <h3 className="text-md font-semibold text-gray-900 dark:text-white">
                                 Privileges
                             </h3>
 
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
 
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab("all")}
                                     className={`rounded-lg px-4 py-2 ${activeTab === "all"
                                         ? "bg-indigo-600 text-white"
@@ -336,6 +337,7 @@ export default function RolesPage() {
                                 </button>
 
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab("data")}
                                     className={`rounded-lg px-4 py-2 ${activeTab === "data"
                                         ? "bg-indigo-600 text-white"
@@ -346,6 +348,7 @@ export default function RolesPage() {
                                 </button>
 
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab("admin")}
                                     className={`rounded-lg px-4 py-2 ${activeTab === "admin"
                                         ? "bg-indigo-600 text-white"
@@ -356,6 +359,7 @@ export default function RolesPage() {
                                 </button>
 
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab("project")}
                                     className={`rounded-lg px-4 py-2 ${activeTab === "project"
                                         ? "bg-indigo-600 text-white"
@@ -369,7 +373,7 @@ export default function RolesPage() {
 
                         </div>
 
-                        <div className="min-h-0 flex-1 overflow-y-auto p-8">
+                        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-8">
                             <div className="space-y-4">
 
                                 {/* Data Access */}
@@ -398,9 +402,9 @@ export default function RolesPage() {
 
                                             {/* Reports */}
 
-                                            <div className="flex items-center justify-between">
+                                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <p className="font-medium text-gray-900 dark:text-white">
                                                         Reports
@@ -421,7 +425,7 @@ export default function RolesPage() {
                                                         setReportAccess(value);
                                                         updateRole(permissions, value, screenshotAccess, permissions, prev, screenshotAccess);
                                                     }}
-                                                    className="w-56 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E293B] text-gray-900 dark:text-white px-3 py-2 text-sm dark:[color-scheme:dark]"
+                                                    className="w-full shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E293B] text-gray-900 dark:text-white px-3 py-2 text-sm sm:w-56 dark:[color-scheme:dark]"
                                                 >
                                                     <option value="none">No Access</option>
                                                     <option value="own">Only Own Reports</option>
@@ -437,9 +441,9 @@ export default function RolesPage() {
 
                                             {/* screenshots */}
 
-                                            <div className="flex items-center justify-between">
+                                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <p className="font-medium text-gray-900 dark:text-white">
                                                         View Screenshots
@@ -460,7 +464,7 @@ export default function RolesPage() {
                                                         setScreenshotAccess(value);
                                                         updateRole(permissions, reportAccess, value, permissions, reportAccess, prev);
                                                     }}
-                                                    className="w-60 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E293B] text-gray-900 dark:text-white px-3 py-2 text-sm dark:[color-scheme:dark]"
+                                                    className="w-full shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E293B] text-gray-900 dark:text-white px-3 py-2 text-sm sm:w-60 dark:[color-scheme:dark]"
                                                 >
                                                     <option value="none">No Access</option>
                                                     <option value="own">Only Own Screenshots</option>
@@ -496,9 +500,9 @@ export default function RolesPage() {
 
                                             {/* Billing */}
 
-                                            <div className="flex items-center justify-between px-6 py-6">
+                                            <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <h4 className="text-md font-semibold text-gray-900 dark:text-white">
                                                         Manage Billing
@@ -528,9 +532,9 @@ export default function RolesPage() {
 
                                             {/* Settings */}
 
-                                            <div className="flex items-center justify-between px-6 py-6">
+                                            <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <h4 className="text-md font-semibold text-gray-900 dark:text-white">
                                                         Manage Settings
@@ -560,9 +564,9 @@ export default function RolesPage() {
 
                                             {/* Users */}
 
-                                            <div className="flex items-center justify-between px-6 py-6">
+                                            <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <h4 className="text-md font-semibold text-gray-900 dark:text-white">
                                                         Manage Users & Teams
@@ -609,9 +613,9 @@ export default function RolesPage() {
 
                                         <div className="divide-y divide-gray-200 dark:divide-slate-800">
 
-                                            <div className="flex items-center justify-between px-6 py-6">
+                                            <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <h4 className="text-md font-semibold text-gray-900 dark:text-white">
                                                         Manage Projects
@@ -639,9 +643,9 @@ export default function RolesPage() {
 
                                             </div>
 
-                                            <div className="flex items-center justify-between px-6 py-6">
+                                            <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
 
-                                                <div>
+                                                <div className="min-w-0">
 
                                                     <h4 className="text-md font-semibold text-gray-900 dark:text-white">
                                                         Manage Tasks

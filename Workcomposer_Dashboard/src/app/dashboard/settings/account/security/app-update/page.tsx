@@ -124,7 +124,7 @@ const AppUpdatePage = () => {
 
     if (loading) {
         return (
-            <div className="px-2">
+            <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
                 <SettingsLoading />
             </div>
         );
@@ -132,8 +132,8 @@ const AppUpdatePage = () => {
 
     return (
         <>
-            <div className="px-2">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+                <h2 className="text-xl font-semibold text-gray-900 dark:text-white sm:text-2xl">
                     App Updates
                 </h2>
 
@@ -145,12 +145,12 @@ const AppUpdatePage = () => {
                     {updateOptions.map((item, index) => (
                         <div
                             key={item.key}
-                            className={`flex items-start justify-between px-6 py-6 ${index !== updateOptions.length - 1
+                            className={`flex flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-6 ${index !== updateOptions.length - 1
                                 ? "border-b border-gray-200 dark:border-gray-800"
                                 : ""
                                 }`}
                         >
-                            <div className="max-w-xl">
+                            <div className="min-w-0 max-w-xl">
                                 <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
                                     {item.title}
                                 </h3>
@@ -181,7 +181,7 @@ const AppUpdatePage = () => {
                                 )}
                             </div>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex shrink-0 items-center gap-3">
                                 <button
                                     type="button"
                                     disabled={updatingSetting === item.key}

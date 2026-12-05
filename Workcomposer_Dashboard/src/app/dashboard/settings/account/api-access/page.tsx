@@ -12,10 +12,11 @@ export default function ApiAccessPage() {
     const [activeTab, setActiveTab] = useState<Tab>("keys");
 
     return (
-        <div className="w-full p-6">
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
             {/* Tabs */}
-            <div className="flex items-center gap-8 border-b border-gray-200 dark:border-gray-800">
+            <div className="flex flex-wrap items-center gap-6 border-b border-gray-200 dark:border-gray-800 sm:gap-8">
                 <button
+                    type="button"
                     onClick={() => setActiveTab("keys")}
                     className={`flex items-center gap-2 pb-4 text-[14px] font-medium transition ${activeTab === "keys"
                             ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400"
@@ -27,6 +28,7 @@ export default function ApiAccessPage() {
                 </button>
 
                 <button
+                    type="button"
                     onClick={() => setActiveTab("logs")}
                     className={`flex items-center gap-2 pb-4 text-[14px] font-medium transition ${activeTab === "logs"
                             ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400"
@@ -49,7 +51,7 @@ export default function ApiAccessPage() {
             </div>
 
             {/* Card */}
-            <div className="mt-8 rounded-3xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-10 shadow-sm">
+            <div className="mt-8 rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-4 shadow-sm sm:p-6 lg:p-10">
                 {activeTab === "keys" && <ApiKeys />}
 
                 {activeTab === "logs" && <ApiLogs />}

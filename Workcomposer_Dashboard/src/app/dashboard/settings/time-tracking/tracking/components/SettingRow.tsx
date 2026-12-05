@@ -19,11 +19,11 @@ export default function SettingRow({
 }: Props) {
     return (
         <div
-            className={`flex items-center justify-between px-12 py-6 ${border ? "border-b border-gray-200 dark:border-gray-800" : ""
+            className={`flex flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-10 lg:py-6 ${border ? "border-b border-gray-200 dark:border-gray-800" : ""
                 }`}
         >
             {/* Left */}
-            <div className="flex-1 pr-12">
+            <div className="min-w-0 flex-1 lg:pr-8">
                 <h3 className="text-md font-medium text-gray-900 dark:text-white">
                     {title}
                 </h3>
@@ -36,8 +36,8 @@ export default function SettingRow({
             </div>
 
             {/* Right */}
-            <div className="flex w-[520px] items-center justify-between">
-                <div className="flex w-[240px] items-center">
+            <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-4 lg:w-auto lg:min-w-[320px] lg:flex-nowrap">
+                <div className="flex min-w-0 flex-1 items-center lg:flex-initial">
                     {children}
                 </div>
 
@@ -45,7 +45,7 @@ export default function SettingRow({
                     <button
                         type="button"
                         onClick={onConfigure}
-                        className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                        className="shrink-0 whitespace-nowrap text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                     >
                         Configure per user
                     </button>

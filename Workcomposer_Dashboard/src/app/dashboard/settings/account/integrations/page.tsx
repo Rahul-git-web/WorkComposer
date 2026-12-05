@@ -148,17 +148,17 @@ export default function IntegrationsPage() {
 
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto px-6 py-6">
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
         <SettingsLoading />
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-6">
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       {/* Header */}
       <div className="mb-10">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl">
           Integrations
         </h1>
 
@@ -170,7 +170,7 @@ export default function IntegrationsPage() {
       {statusError && (
         <div
           role="alert"
-          className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"
+          className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"
         >
           <span>{statusError}</span>
           <button
@@ -188,7 +188,7 @@ export default function IntegrationsPage() {
         Project Management
       </h2>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <IntegrationCard
           icon={
             <Image
@@ -234,7 +234,7 @@ export default function IntegrationsPage() {
           Communication
         </h2>
 
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <IntegrationCard
             icon={
               <Image
@@ -262,7 +262,7 @@ export default function IntegrationsPage() {
           HR & Payroll
         </h2>
 
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <IntegrationCard
             icon={
               <Image
@@ -309,7 +309,7 @@ export default function IntegrationsPage() {
           Storage
         </h2>
 
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <IntegrationCard
             icon={
               <Image

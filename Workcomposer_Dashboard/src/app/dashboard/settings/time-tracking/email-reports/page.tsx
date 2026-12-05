@@ -7,6 +7,7 @@ import ConfigurePerUserModal from "@/components/settings/ConfigurePerUserModal";
 import SettingGroup from "./components/SettingGroup";
 import GroupRow from "./components/GroupRow";
 import SettingsLoading from "@/components/settings/SettingsLoading";
+import TrackingHeader from "../tracking/components/TrackingHeader";
 
 export default function EmailReportsPage() {
     const [loading, setLoading] = useState(true);
@@ -108,7 +109,7 @@ export default function EmailReportsPage() {
         <div className="border-b border-gray-200 dark:border-gray-800 px-4 py-5 sm:px-6 sm:py-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
 
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                     <h3 className="text-[17px] font-medium text-gray-900 dark:text-white">
                         {title}
                     </h3>
@@ -120,20 +121,22 @@ export default function EmailReportsPage() {
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6 lg:justify-end lg:gap-8">
+                <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6 lg:shrink-0 lg:justify-end lg:gap-8">
 
                     {showConfigure && (
                         <button
+                            type="button"
                             onClick={onConfigure}
-                            className="whitespace-nowrap text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                            className="shrink-0 whitespace-nowrap text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                         >
                             Configure per user
                         </button>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-3">
 
                         <button
+                            type="button"
                             onClick={onToggle}
                             className={`relative h-7 w-14 rounded-full transition ${checked
                                 ? "bg-indigo-600"
@@ -167,24 +170,23 @@ export default function EmailReportsPage() {
 
     if (loading) {
         return (
-            <div className="mx-auto w-full max-w-6xl px-4 py-8 pt-6 pb-10 sm:px-6 lg:px-8 lg:pt-8">
-                <SettingsLoading />
+            <div className="py-10 flex-1">
+                <div className="mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-8">
+                    <SettingsLoading />
+                </div>
             </div>
         );
     }
 
     return (
         <>
-            <div className="mx-auto w-full max-w-6xl px-4 py-8 pt-6 pb-10 sm:px-6 lg:px-8 lg:pt-8">
-                <h1 className="text-2xl font-semibold leading-none text-gray-900 dark:text-white sm:text-[25px]">
-                    Email Reports
-                </h1>
-
-                <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500 dark:text-gray-400 sm:text-[15px]">
-                    Configure tracking reports and warning emails for your organization.
-                </p>
-
-                <div className="mt-8 overflow-hidden rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm">
+            <div className="py-10 flex-1">
+                <div className="mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto mt-8 w-full max-w-6xl rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm">
+                        <TrackingHeader
+                            title="Email Reports"
+                            description="Configure tracking reports and warning emails for your organization."
+                        />
                     <ToggleRow
                         title="Receive weekly tracking reports"
                         description="Send weekly productivity and tracking reports."
@@ -239,6 +241,7 @@ export default function EmailReportsPage() {
                                 >
                                     <div className="flex flex-wrap items-center gap-3">
                                         <button
+                                            type="button"
                                             onClick={() =>
                                                 updateSetting(
                                                     "dailyBasedOnShift",
@@ -402,6 +405,7 @@ export default function EmailReportsPage() {
                             >
                                 <div className="flex flex-wrap items-center gap-3">
                                     <button
+                                        type="button"
                                         onClick={() =>
                                             updateSetting(
                                                 "weeklyBasedOnShift",
@@ -512,6 +516,7 @@ export default function EmailReportsPage() {
                                     <span className="text-sm text-gray-500 dark:text-slate-400">%</span>
 
                                     <button
+                                        type="button"
                                         onClick={() =>
                                             updateSetting(
                                                 "idlePercentage",
@@ -526,6 +531,7 @@ export default function EmailReportsPage() {
                             </GroupRow>
                         </SettingGroup>
                     )}
+                    </div>
                 </div>
             </div>
 
