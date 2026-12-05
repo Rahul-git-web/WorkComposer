@@ -33,14 +33,74 @@ export const isPublicNonRedirectRoute = (pathname?: string): boolean => {
     );
 };
 
-const socket: Socket = io(
-    process.env.NEXT_PUBLIC_SOCKET_URL ||
-        "http://localhost:5000",
-    {
-        withCredentials: true,
-        autoConnect: false,
+const CONNECT_ERROR_LOG_COOLDOWN_MS = 60_000;
+
+let lastConnectErrorKey = "";
+let lastConnectErrorLogAt = 0;
+
+function resolveSocketUrl(): string {
+    const rawCandidate =
+        process.env.NEXT_PUBLIC_SOCKET_URL ||
+        process.env.NEXT_PUBLIC_API_ORIGIN ||
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        process.env.NEXT_PUBLIC_API_URL ||
+        "";
+
+    const trimmed = rawCandidate.trim().replace(/\/+$/, "");
+    if (trimmed) {
+        return trimmed.endsWith("/api") ? trimmed.slice(0, -4) : trimmed;
     }
-);
+
+    if (
+        typeof window !== "undefined" &&
+        window.location?.origin &&
+        !window.location.hostname.includes("localhost") &&
+        window.location.hostname !== "127.0.0.1"
+    ) {
+        return window.location.origin;
+    }
+
+    return "http://localhost:5000";
+}
+
+function isAuthSocketError(message?: string): boolean {
+    if (!message) {
+        return false;
+    }
+    return (
+        message === "TOKEN_EXPIRED" ||
+        message === "Unauthorized" ||
+        message.startsWith("Unauthorized") ||
+        message === "Invalid token" ||
+        message === "User not found" ||
+        message === "User organization missing"
+    );
+}
+
+function isTransientSocketError(message?: string): boolean {
+    if (!message) {
+        return false;
+    }
+    const lower = message.toLowerCase();
+    return (
+        lower === "timeout" ||
+        lower.includes("poll error") ||
+        lower.includes("websocket error") ||
+        lower.includes("transport") ||
+        lower.includes("xhr") ||
+        lower.includes("network")
+    );
+}
+
+const socket: Socket = io(resolveSocketUrl(), {
+    withCredentials: true,
+    autoConnect: false,
+    transports: ["polling", "websocket"],
+    timeout: 15000,
+    reconnection: true,
+    reconnectionDelay: 2000,
+    reconnectionDelayMax: 30000,
+});
 
 /**
  * Disconnect socket and clear authentication payload.
@@ -134,6 +194,8 @@ export const initializeSocket = async () => {
  * Socket connected
  */
 socket.on("connect", () => {
+    lastConnectErrorKey = "";
+    lastConnectErrorLogAt = 0;
     console.info(
         "FRONTEND SOCKET CONNECTED:",
         socket.id
@@ -154,28 +216,36 @@ socket.on("disconnect", (reason) => {
  * Socket connection error
  */
 socket.on("connect_error", (error) => {
-    if (
-        error.message === "TOKEN_EXPIRED" ||
-        error.message === "Unauthorized"
-    ) {
-        console.warn(
-            "SOCKET AUTH FAILED:",
-            error.message
-        );
+    const message = error?.message || "unknown";
+
+    if (isAuthSocketError(message)) {
+        console.warn("SOCKET AUTH FAILED:", message);
 
         /*
          * Stop Socket.IO from repeatedly
-         * reconnecting with the expired token.
+         * reconnecting with an invalid or expired token.
          */
         socket.disconnect();
 
         return;
     }
 
-    console.error(
-        "SOCKET CONNECT ERROR:",
-        error.message
-    );
+    const now = Date.now();
+    if (
+        message === lastConnectErrorKey &&
+        now - lastConnectErrorLogAt < CONNECT_ERROR_LOG_COOLDOWN_MS
+    ) {
+        return;
+    }
+    lastConnectErrorKey = message;
+    lastConnectErrorLogAt = now;
+
+    if (isTransientSocketError(message)) {
+        console.warn("SOCKET CONNECT RETRYING:", message);
+        return;
+    }
+
+    console.error("SOCKET CONNECT ERROR:", message);
 });
 
 /*
