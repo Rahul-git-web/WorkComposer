@@ -786,40 +786,78 @@ export const getOverviewData = async (req, res) => {
     let globalMinStart = null;
     let baselineGlobalMinStart = null;
     let globalMaxEnd = null;
+    let shouldFetchRawTelemetry = false;
     const userRanges = new Map();
     const queryTimezone =
       typeof req.query?.timezone === "string" && isValidTimezone(req.query.timezone)
         ? normalizeTimezone(req.query.timezone)
         : null;
+    const callerOrgTimezone =
+      typeof req.user?.organization?.timezone === "string" &&
+      isValidTimezone(req.user.organization.timezone)
+        ? normalizeTimezone(req.user.organization.timezone)
+        : null;
 
     if (startDate && endDate) {
       const rangeDays = Math.max(1, enumerateCalendarDates(startDate, endDate).length);
+      shouldFetchRawTelemetry = rangeDays <= 7;
       const baselineDays = startDate === endDate ? 7 : rangeDays;
-      const baselineStartDate = shiftCalendarDate(startDate, -baselineDays);
+      const baselineStartDate = shouldFetchRawTelemetry
+        ? shiftCalendarDate(startDate, -baselineDays)
+        : null;
 
       for (const user of users) {
         const uid = normalizeId(user._id || user.id);
-        let tz = getUserTimezone(user, req);
-        if (
-          queryTimezone &&
-          (!user?.reportTimezone || user.reportTimezone === "Browser timezone") &&
-          !req.headers?.["x-client-timezone"] &&
-          !req.headers?.["X-Client-Timezone"]
-        ) {
+        const userOrgTz =
+          typeof user?.organization?.timezone === "string" &&
+          isValidTimezone(user.organization.timezone)
+            ? normalizeTimezone(user.organization.timezone)
+            : callerOrgTimezone;
+        const userForTz =
+          !user?.organization?.timezone && userOrgTz
+            ? {
+                ...(typeof user.toObject === "function" ? user.toObject() : user),
+                organization: {
+                  ...(typeof user.organization === "object" && user.organization
+                    ? user.organization
+                    : {}),
+                  timezone: userOrgTz,
+                },
+              }
+            : user;
+
+        const hasExplicitUserTz =
+          typeof user?.reportTimezone === "string" &&
+          user.reportTimezone.trim() !== "" &&
+          user.reportTimezone.trim().toLowerCase() !== "browser timezone" &&
+          isValidTimezone(user.reportTimezone);
+
+        let tz;
+        if (hasExplicitUserTz) {
+          tz = normalizeTimezone(user.reportTimezone);
+        } else if (queryTimezone) {
           tz = queryTimezone;
+        } else {
+          tz = getUserTimezone(userForTz, req);
         }
+
         const startRange = getZonedDayRange(startDate, tz);
         const endRange = getZonedDayRange(endDate, tz);
-        const baselineStartRange = getZonedDayRange(baselineStartDate, tz);
+        const baselineStartRange = baselineStartDate
+          ? getZonedDayRange(baselineStartDate, tz)
+          : null;
 
         userRanges.set(uid, {
           timezone: tz,
           periodStart: startRange.start,
           periodEnd: endRange.end,
-          baselineStart: baselineStartRange.start,
+          baselineStart: baselineStartRange ? baselineStartRange.start : null,
         });
         if (!globalMinStart || startRange.start < globalMinStart) globalMinStart = startRange.start;
-        if (!baselineGlobalMinStart || baselineStartRange.start < baselineGlobalMinStart) {
+        if (
+          baselineStartRange &&
+          (!baselineGlobalMinStart || baselineStartRange.start < baselineGlobalMinStart)
+        ) {
           baselineGlobalMinStart = baselineStartRange.start;
         }
         if (!globalMaxEnd || endRange.end > globalMaxEnd) globalMaxEnd = endRange.end;
@@ -864,11 +902,11 @@ export const getOverviewData = async (req, res) => {
       if (!activeTimerByUser.has(uid)) activeTimerByUser.set(uid, t);
     }
 
-    // 3. Bulk Telemetry Queries (Screenshots & Activities across [baselineGlobalMinStart, globalMaxEnd])
+    // 3. Bulk Telemetry Queries (Screenshots & Activities across [baselineGlobalMinStart, globalMaxEnd] for short ranges <= 7 days)
     let bulkScreenshots = [];
     let bulkActivities = [];
     const telemetryQueryStart = baselineGlobalMinStart || globalMinStart;
-    if (userIds.length > 0 && telemetryQueryStart && globalMaxEnd) {
+    if (shouldFetchRawTelemetry && userIds.length > 0 && telemetryQueryStart && globalMaxEnd) {
       try {
         const [shots, acts] = await Promise.all([
           screenshotRepository.find({

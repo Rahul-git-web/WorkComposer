@@ -9,6 +9,7 @@ import { projectRepository } from "../db/repositories/project.repository.js";
 import { taskRepository } from "../db/repositories/task.repository.js";
 import { screenshotRepository } from "../db/repositories/screenshot.repository.js";
 import { activityRepository } from "../db/repositories/activity.repository.js";
+import { sessionRepository } from "../db/repositories/session.repository.js";
 import { normalizeId } from "../security/effectiveAuthContext.js";
 import { isDuplicateKeyError } from "../db/errors.js";
 import {
@@ -16,6 +17,7 @@ import {
   getZonedDayRange,
   getTodayInTimezone,
   getDateInTimezone,
+  calculateIntervalOverlap,
 } from "../utils/timezone.js";
 
 export const getActivity = async (req, res) => {
@@ -241,6 +243,68 @@ export const getActivity = async (req, res) => {
   }
 };
 
+const shiftCalendarDate = (dateStr, deltaDays) => {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().split("T")[0];
+};
+
+const normalizeTimelineDate = (raw, timezone) => {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return null;
+  return getDateInTimezone(parsed, timezone);
+};
+
+const sumClippedDaySeconds = (sessions, type, dayStart, dayEnd, dayKey, evalNow) => {
+  const intervals = [];
+  let legacyFallbackSeconds = 0;
+
+  for (const s of sessions) {
+    if (!s || (type === "break" ? s.type !== "break" : s.type === "break")) continue;
+    if (s.startTime) {
+      const { overlapSeconds, overlapStart, overlapEnd } = calculateIntervalOverlap(
+        s,
+        dayStart,
+        dayEnd,
+        evalNow
+      );
+      if (overlapSeconds > 0 && overlapStart && overlapEnd) {
+        intervals.push({
+          start: overlapStart.getTime(),
+          end: overlapEnd.getTime(),
+        });
+      }
+    } else if (s.date === dayKey) {
+      legacyFallbackSeconds += Number(s.duration || 0);
+    }
+  }
+
+  if (intervals.length === 0) {
+    return legacyFallbackSeconds;
+  }
+
+  intervals.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [intervals[0]];
+  for (let i = 1; i < intervals.length; i++) {
+    const current = intervals[i];
+    const last = merged[merged.length - 1];
+    if (current.start <= last.end) {
+      if (current.end > last.end) last.end = current.end;
+    } else {
+      merged.push(current);
+    }
+  }
+
+  const mergedSeconds = merged.reduce(
+    (sum, interval) => sum + Math.floor((interval.end - interval.start) / 1000),
+    0
+  );
+  return mergedSeconds + legacyFallbackSeconds;
+};
+
 export const getActivityTimeline = async (req, res) => {
   try {
     const { userId } = req.params;
@@ -271,33 +335,25 @@ export const getActivityTimeline = async (req, res) => {
       });
     }
 
+    const timezone = resolveUserTimezone(targetUser, req);
     const { startDate, endDate } = req.query;
+    const startStr = normalizeTimelineDate(startDate, timezone);
+    const endStr = normalizeTimelineDate(endDate, timezone);
 
-    const sessions = await Session.find({
-      userId,
-      date: {
-        $gte: startDate,
-        $lte: endDate,
-      },
-    });
+    if (!startStr || !endStr || startStr > endStr) {
+      return res.status(400).json({
+        message: "Valid startDate and endDate are required",
+      });
+    }
 
-    const timelineMap = {};
+    const evalNow = new Date();
+    const { start: periodStart } = getZonedDayRange(startStr, timezone);
+    const { end: periodEnd } = getZonedDayRange(endStr, timezone);
 
-    sessions.forEach((session) => {
-      const day = session.date;
-
-      if (!timelineMap[day]) {
-        timelineMap[day] = {
-          workSeconds: 0,
-          breakSeconds: 0,
-        };
-      }
-
-      if (session.type === "break") {
-        timelineMap[day].breakSeconds += session.duration || 0;
-      } else {
-        timelineMap[day].workSeconds += session.duration || 0;
-      }
+    const sessions = await sessionRepository.findOverlappingSessions({
+      userId: targetUserId,
+      periodStart,
+      periodEnd,
     });
 
     const formatTime = (seconds) => {
@@ -308,29 +364,44 @@ export const getActivityTimeline = async (req, res) => {
     };
 
     const timeline = [];
+    let currentStr = startStr;
+    let dayCount = 0;
 
-    const current = new Date(startDate);
-    const end = new Date(endDate);
+    while (currentStr <= endStr && dayCount < 366) {
+      const dayRange = getZonedDayRange(currentStr, timezone);
+      const workSeconds = sumClippedDaySeconds(
+        sessions,
+        "work",
+        dayRange.start,
+        dayRange.end,
+        currentStr,
+        evalNow
+      );
+      const breakSeconds = sumClippedDaySeconds(
+        sessions,
+        "break",
+        dayRange.start,
+        dayRange.end,
+        currentStr,
+        evalNow
+      );
 
-    while (current <= end) {
-      const dateKey = current.toISOString().split("T")[0];
-
-      const dayData = timelineMap[dateKey] || {
-        workSeconds: 0,
-        breakSeconds: 0,
-      };
+      const [y, m, d] = currentStr.split("-").map(Number);
+      const utcNoon = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
 
       timeline.push({
-        date: current.toLocaleDateString("en-US", {
+        date: utcNoon.toLocaleDateString("en-US", {
+          timeZone: "UTC",
           month: "short",
           day: "2-digit",
           year: "numeric",
         }),
-        workTime: formatTime(dayData.workSeconds),
-        breakTime: formatTime(dayData.breakSeconds),
+        workTime: formatTime(workSeconds),
+        breakTime: formatTime(breakSeconds),
       });
 
-      current.setDate(current.getDate() + 1);
+      currentStr = shiftCalendarDate(currentStr, 1);
+      dayCount += 1;
     }
 
     return res.json(timeline);

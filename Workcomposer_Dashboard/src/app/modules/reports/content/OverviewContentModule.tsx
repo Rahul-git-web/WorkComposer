@@ -45,6 +45,7 @@ export default function OverviewContentModule({
 
     const [showRemoveModal, setShowRemoveModal] = useState(false);
     const [isOverviewLoading, setIsOverviewLoading] = useState(true);
+    const [overviewError, setOverviewError] = useState<string | null>(null);
     const [refresh, setRefresh] = useState(0);
 
     const inFlightRef = useRef(false);
@@ -122,21 +123,57 @@ export default function OverviewContentModule({
 
             if (!isBackground) {
                 setIsOverviewLoading(true);
+                setOverviewError(null);
             }
 
             try {
                 const [overviewResult, prodResult] = await Promise.allSettled([
                     API.get("/sessions/overview", {
                         params: { startDate, endDate, timezone },
+                        timeout: 45000,
                     }),
-                    API.get(`/reports/productivity?startDate=${startDate}&endDate=${endDate}`)
+                    API.get(`/reports/productivity?startDate=${startDate}&endDate=${endDate}`, {
+                        timeout: 45000,
+                    })
                 ]);
 
                 if (requestId !== fetchRequestIdRef.current) {
                     return;
                 }
 
-                const res = overviewResult.status === "fulfilled" ? overviewResult.value : { data: [] };
+                if (overviewResult.status === "rejected") {
+                    const err: any = overviewResult.reason;
+                    if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError") {
+                        return;
+                    }
+                    const errorMessage =
+                        err?.response?.data?.message ||
+                        err?.response?.data?.error ||
+                        err?.message ||
+                        "Failed to load tracking overview.";
+                    console.warn("FAILED TO FETCH OVERVIEW:", errorMessage);
+                    setOverviewError(errorMessage);
+                    if (!isBackground) {
+                        setData([]);
+                        setActivityMap({});
+                        setActivityDeltaMap({});
+                        setActivityTrendMap({});
+                    }
+                    return;
+                }
+
+                const res = overviewResult.value;
+                if (!Array.isArray(res?.data)) {
+                    setOverviewError("Unexpected response received while loading tracking overview.");
+                    if (!isBackground) {
+                        setData([]);
+                        setActivityMap({});
+                        setActivityDeltaMap({});
+                        setActivityTrendMap({});
+                    }
+                    return;
+                }
+                setOverviewError(null);
 
                 // Map productivity by user ID
                 const newProdMap: Record<string, number> = {};
@@ -365,6 +402,8 @@ export default function OverviewContentModule({
                 <OverviewContent
                     data={data}
                     loading={isOverviewLoading}
+                    error={overviewError}
+                    onRetry={() => fetchOverview(false)}
                     allUsers={allUsers}
                     productivityMap={productivityMap}
                     activityMap={activityMap}

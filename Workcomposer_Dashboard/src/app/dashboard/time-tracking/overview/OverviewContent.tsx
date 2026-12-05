@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { IoIosPause } from "react-icons/io";
 import { FaRegEdit } from "react-icons/fa";
-import { Clock3, ChevronDown, Info, ArrowDownToLine, Code2, X, User, Check, Copy, HelpCircle } from "lucide-react";
+import { Clock3, ChevronDown, Info, ArrowDownToLine, Code2, X, User, Check, Copy, HelpCircle, AlertCircle, RefreshCw } from "lucide-react";
 import Papa from "papaparse";
 import { FiPlusCircle, FiMinusCircle } from "react-icons/fi";
 import { useOptionalTimer } from "@/context/TimerContext";
@@ -44,6 +44,8 @@ type DataItem = {
 type Props = {
   data?: DataItem[];
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   allUsers: any[];
   productivityMap?: Record<string, number>;
   activityMap?: Record<string, number>;
@@ -135,15 +137,15 @@ function TrendSparkline({
         const heightPct = isActive
           ? Math.max(20, Math.min(100, slot.value))
           : slot.tracked
-          ? 18
-          : 14;
+            ? 18
+            : 14;
         const barColor = isActive
           ? hoveredIdx === idx
             ? "bg-emerald-400 dark:bg-emerald-300"
             : "bg-emerald-500 dark:bg-emerald-400"
           : slot.tracked
-          ? "bg-emerald-200 dark:bg-emerald-800/60"
-          : "bg-slate-200 dark:bg-slate-700/70";
+            ? "bg-emerald-200 dark:bg-emerald-800/60"
+            : "bg-slate-200 dark:bg-slate-700/70";
 
         return (
           <div
@@ -162,16 +164,15 @@ function TrendSparkline({
       {hoveredSlot && (
         <div
           style={{ left: `${Math.min(88, Math.max(12, hoveredLeftPct))}%` }}
-          className={`pointer-events-none absolute -translate-x-1/2 whitespace-nowrap z-50 px-2 py-1 rounded-md text-[10px] font-medium bg-slate-900 dark:bg-slate-800 text-white shadow-lg border border-slate-700 ${
-            alignBelow ? "top-full mt-1.5" : "bottom-full mb-1.5"
-          }`}
+          className={`pointer-events-none absolute -translate-x-1/2 whitespace-nowrap z-50 px-2 py-1 rounded-md text-[10px] font-medium bg-slate-900 dark:bg-slate-800 text-white shadow-lg border border-slate-700 ${alignBelow ? "top-full mt-1.5" : "bottom-full mb-1.5"
+            }`}
         >
           {hoveredSlot.label} ·{" "}
           {hoveredSlot.value > 0
             ? `${hoveredSlot.value}% active`
             : hoveredSlot.tracked
-            ? "0% active"
-            : "untracked"}
+              ? "0% active"
+              : "untracked"}
         </div>
       )}
     </div>
@@ -181,6 +182,8 @@ function TrendSparkline({
 export default function OverviewContent({
   data = [],
   loading = false,
+  error = null,
+  onRetry,
   productivityMap = {},
   activityMap = {},
   activityDeltaMap = {},
@@ -300,10 +303,17 @@ export default function OverviewContent({
     return time;
   };
 
-  const showTimeline =
-    Boolean(reportRange?.startDate && reportRange?.endDate) &&
-    reportRange.startDate.toDateString() !==
-    reportRange.endDate.toDateString();
+  const showTimeline = (() => {
+    try {
+      if (!reportRange?.startDate || !reportRange?.endDate) return false;
+      return (
+        formatDateForApi(new Date(reportRange.startDate), timezone) !==
+        formatDateForApi(new Date(reportRange.endDate), timezone)
+      );
+    } catch {
+      return false;
+    }
+  })();
 
   const handleApplyQuickRange = (days: number) => {
     try {
@@ -513,7 +523,7 @@ export default function OverviewContent({
           </div>
 
           {/* Team 4-Card KPI Strip (Team View Only) */}
-          {isTeamReport && (
+          {isTeamReport && !error && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5" data-testid="overview-team-kpi-strip">
               {/* Card 1: ACTIVITY (RANGE) */}
               <div className="p-4 sm:p-5 rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-xs">
@@ -575,12 +585,12 @@ export default function OverviewContent({
           )}
 
           {/* Zero-Data Helper Banner (Team View Only) */}
-          {isTeamReport && !loading && totalWorkedSeconds === 0 && (
+          {isTeamReport && !loading && !error && totalWorkedSeconds === 0 && (
             <div className="mb-5 p-4 rounded-2xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/70 dark:bg-blue-950/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-2.5">
                 <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
                 <span className="text-xs sm:text-sm font-medium text-blue-900 dark:text-blue-200">
-                  Not seeing your team's tracked time? They may have tracked on other days.
+                  Not seeing your team&apos;s tracked time? They may have tracked on other days.
                 </span>
               </div>
               <div className="flex items-center gap-2 self-start sm:self-auto flex-shrink-0">
@@ -644,6 +654,29 @@ export default function OverviewContent({
                     Loading tracking data...
                   </p>
                 </div>
+              </div>
+            ) : error ? (
+              <div
+                data-testid="overview-error"
+                className="text-center my-8 py-8 px-4 bg-rose-50/50 dark:bg-rose-950/20 rounded-b-2xl"
+              >
+                <AlertCircle className="w-10 h-10 mx-auto text-rose-500 dark:text-rose-400 mb-2" />
+                <h4 className="text-gray-800 dark:text-gray-200 font-semibold mb-1">
+                  Unable to load tracking data
+                </h4>
+                <p className="text-gray-500 dark:text-slate-400 text-xs sm:text-sm max-w-md mx-auto">
+                  {error}
+                </p>
+                {onRetry && (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                )}
               </div>
             ) : data.length === 0 ? (
               <div className="text-center my-8 py-8 px-4 bg-gray-50/50 dark:bg-[#1E293B]/20 rounded-b-2xl">
@@ -712,11 +745,10 @@ export default function OverviewContent({
                         <div className="flex-shrink-0">
                           <div className="relative w-10 h-10">
                             <div
-                              className={`absolute inset-0 rounded-full p-0.5 ${
-                                isItemTracking
-                                  ? "bg-gradient-to-tr from-emerald-400 to-emerald-600 animate-pulse"
-                                  : "bg-gradient-to-tr from-gray-300 to-gray-400 dark:from-slate-600 dark:to-slate-700"
-                              }`}
+                              className={`absolute inset-0 rounded-full p-0.5 ${isItemTracking
+                                ? "bg-gradient-to-tr from-emerald-400 to-emerald-600 animate-pulse"
+                                : "bg-gradient-to-tr from-gray-300 to-gray-400 dark:from-slate-600 dark:to-slate-700"
+                                }`}
                             >
                               <div className="absolute inset-px rounded-full bg-white dark:bg-[#0F172A]" />
                             </div>
@@ -750,11 +782,10 @@ export default function OverviewContent({
                             {/* Online Status Dot */}
                             <span
                               title={isItemOnline ? "Online" : "Offline"}
-                              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#0F172A] ${
-                                isItemOnline
-                                  ? "bg-emerald-500"
-                                  : "bg-slate-400 dark:bg-slate-600"
-                              }`}
+                              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#0F172A] ${isItemOnline
+                                ? "bg-emerald-500"
+                                : "bg-slate-400 dark:bg-slate-600"
+                                }`}
                             />
                           </div>
                         </div>
@@ -784,16 +815,14 @@ export default function OverviewContent({
                       {/* 2. STATUS NOW */}
                       <div className="flex items-center">
                         <span
-                          className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${
-                            isItemTracking
-                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
-                              : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border-gray-200 dark:border-slate-700"
-                          }`}
+                          className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${isItemTracking
+                            ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                            : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border-gray-200 dark:border-slate-700"
+                            }`}
                         >
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isItemTracking ? "bg-emerald-500 animate-ping" : "bg-gray-400 dark:bg-slate-500"
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full ${isItemTracking ? "bg-emerald-500 animate-ping" : "bg-gray-400 dark:bg-slate-500"
+                              }`}
                           />
                           {isItemTracking ? "Tracking" : "Not tracking"}
                         </span>
@@ -815,13 +844,12 @@ export default function OverviewContent({
                           <div className="flex-1 h-1.5 rounded-full bg-gray-200 dark:bg-slate-700/80 overflow-hidden">
                             <div
                               style={{ width: `${activityPct}%` }}
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                activityPct >= 60
-                                  ? "bg-emerald-500"
-                                  : activityPct >= 30
+                              className={`h-full rounded-full transition-all duration-300 ${activityPct >= 60
+                                ? "bg-emerald-500"
+                                : activityPct >= 30
                                   ? "bg-amber-500"
                                   : "bg-indigo-500"
-                              }`}
+                                }`}
                             />
                           </div>
                           <span className="font-mono font-semibold tabular-nums text-xs text-gray-800 dark:text-slate-200 w-8 text-right">
@@ -831,19 +859,18 @@ export default function OverviewContent({
 
                         {hasDelta && (
                           <span
-                            className={`text-[10px] font-semibold tabular-nums leading-none ${
-                              userDelta > 0
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : userDelta < 0
+                            className={`text-[10px] font-semibold tabular-nums leading-none ${userDelta > 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : userDelta < 0
                                 ? "text-rose-600 dark:text-rose-400"
                                 : "text-gray-400 dark:text-slate-500"
-                            }`}
+                              }`}
                           >
                             {userDelta > 0
                               ? `▲ ${userDelta} pts`
                               : userDelta < 0
-                              ? `▼ ${Math.abs(userDelta)} pts`
-                              : "0 pts"}
+                                ? `▼ ${Math.abs(userDelta)} pts`
+                                : "0 pts"}
                           </span>
                         )}
                       </div>
@@ -939,9 +966,8 @@ export default function OverviewContent({
                           className="flex items-center justify-center p-1.5 rounded-xl border border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] text-gray-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-gray-100 dark:hover:bg-[#273549] transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500/20 cursor-pointer shadow-2xs"
                         >
                           <ChevronDown
-                            className={`w-4 h-4 text-gray-600 dark:text-slate-300 transition-transform duration-200 ${
-                              isExpanded ? "rotate-180" : ""
-                            }`}
+                            className={`w-4 h-4 text-gray-600 dark:text-slate-300 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""
+                              }`}
                           />
                         </button>
                       </div>
@@ -974,9 +1000,8 @@ export default function OverviewContent({
                               )}
                             </div>
                             <span
-                              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#0F172A] ${
-                                isItemOnline ? "bg-emerald-500" : "bg-slate-400 dark:bg-slate-600"
-                              }`}
+                              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#0F172A] ${isItemOnline ? "bg-emerald-500" : "bg-slate-400 dark:bg-slate-600"
+                                }`}
                             />
                           </UserProfileTrigger>
 
@@ -1022,9 +1047,8 @@ export default function OverviewContent({
                             className="p-1.5 rounded-xl border border-gray-200 dark:border-[#22324D] bg-gray-50 dark:bg-[#1E293B] text-gray-700 dark:text-slate-200"
                           >
                             <ChevronDown
-                              className={`w-4 h-4 text-gray-600 dark:text-slate-300 transition-transform duration-200 ${
-                                isExpanded ? "rotate-180" : ""
-                              }`}
+                              className={`w-4 h-4 text-gray-600 dark:text-slate-300 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""
+                                }`}
                             />
                           </button>
                         </div>
@@ -1050,9 +1074,8 @@ export default function OverviewContent({
                           <span className="font-mono font-semibold text-gray-800 dark:text-slate-200">{activityDisplay}</span>
                           {hasDelta && (
                             <span
-                              className={`ml-1 text-[10px] font-semibold ${
-                                userDelta > 0 ? "text-emerald-600" : userDelta < 0 ? "text-rose-600" : "text-gray-400"
-                              }`}
+                              className={`ml-1 text-[10px] font-semibold ${userDelta > 0 ? "text-emerald-600" : userDelta < 0 ? "text-rose-600" : "text-gray-400"
+                                }`}
                             >
                               {userDelta > 0 ? `▲${userDelta}` : userDelta < 0 ? `▼${Math.abs(userDelta)}` : "0"}
                             </span>

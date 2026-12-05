@@ -8,7 +8,9 @@ import DateRangeModalPreview, {
 import { useAppTimezone } from "@/hooks/useAppTimezone";
 import {
   addDaysInTimezone,
+  createDateInTimezone,
   formatDateForApi,
+  getDatePartsInTimezone,
   isSameDayInTimezone,
 } from "@/utils/appTimezone";
 
@@ -71,8 +73,119 @@ export default function DateControls({
   const dateLabel = resolvedState.label;
   const dateRangeText = resolvedState.rangeText;
 
-  const handlePrev = () => {
-    const newDate = addDaysInTimezone(date, -1, timezone);
+  const stepDateRange = (direction: -1 | 1) => {
+    const activeStart = new Date(effectiveRange.startDate);
+    const activeEnd = new Date(effectiveRange.endDate);
+    const rangeType = resolvedState.dateRangeType;
+
+    if (rangeType === "Month") {
+      const startParts = getDatePartsInTimezone(activeStart, timezone);
+      const shiftedMonthUtc = new Date(
+        Date.UTC(startParts.year, startParts.month + direction, 1)
+      );
+      const nextYear = shiftedMonthUtc.getUTCFullYear();
+      const nextMonth = shiftedMonthUtc.getUTCMonth();
+      const lastDay = new Date(Date.UTC(nextYear, nextMonth + 1, 0)).getUTCDate();
+
+      const nextStart = createDateInTimezone(nextYear, nextMonth, 1, timezone);
+      const nextEnd = createDateInTimezone(nextYear, nextMonth, lastDay, timezone);
+      const nextRange: ReportRangeValue = {
+        type: "Month",
+        startDate: nextStart,
+        endDate: nextEnd,
+      };
+      const nextState = resolveCalendarRangeState(nextRange, timezone, nextStart);
+      const startKey = formatDateForApi(nextStart, timezone);
+      const endKey = formatDateForApi(nextEnd, timezone);
+
+      setDate(nextStart);
+      setSelectionMeta({
+        rangeKey: `Month|${startKey}|${endKey}`,
+        quickSelect: nextState.quickSelect || "Month",
+        groupBy: "Months",
+      });
+      setReportRange(nextRange);
+      return;
+    }
+
+    if (rangeType === "Week") {
+      const nextStart = addDaysInTimezone(activeStart, direction * 7, timezone);
+      const nextEnd =
+        resolvedState.quickSelect === "This week (Mon - Today)"
+          ? addDaysInTimezone(nextStart, 6, timezone)
+          : addDaysInTimezone(activeEnd, direction * 7, timezone);
+      const nextRange: ReportRangeValue = {
+        type: "Week",
+        startDate: nextStart,
+        endDate: nextEnd,
+      };
+      const nextState = resolveCalendarRangeState(nextRange, timezone, nextStart);
+      const startKey = formatDateForApi(nextStart, timezone);
+      const endKey = formatDateForApi(nextEnd, timezone);
+
+      setDate(nextStart);
+      setSelectionMeta({
+        rangeKey: `Week|${startKey}|${endKey}`,
+        quickSelect: nextState.quickSelect || "Week",
+        groupBy: "Days",
+      });
+      setReportRange(nextRange);
+      return;
+    }
+
+    if (rangeType === "Year") {
+      const startParts = getDatePartsInTimezone(activeStart, timezone);
+      const nextYear = startParts.year + direction;
+      const nextStart = createDateInTimezone(nextYear, 0, 1, timezone);
+      const nextEnd = createDateInTimezone(nextYear, 11, 31, timezone);
+      const startKey = formatDateForApi(nextStart, timezone);
+      const endKey = formatDateForApi(nextEnd, timezone);
+
+      setDate(nextStart);
+      setSelectionMeta({
+        rangeKey: `Year|${startKey}|${endKey}`,
+        quickSelect: "Year",
+        groupBy: "Months",
+      });
+      setReportRange({
+        type: "Year",
+        startDate: nextStart,
+        endDate: nextEnd,
+      });
+      return;
+    }
+
+    if (rangeType === "Custom") {
+      const startParts = getDatePartsInTimezone(activeStart, timezone);
+      const endParts = getDatePartsInTimezone(activeEnd, timezone);
+      const spanDays = Math.max(
+        1,
+        Math.round(
+          (Date.UTC(endParts.year, endParts.month, endParts.day) -
+            Date.UTC(startParts.year, startParts.month, startParts.day)) /
+            86400000
+        ) + 1
+      );
+      const nextStart = addDaysInTimezone(activeStart, direction * spanDays, timezone);
+      const nextEnd = addDaysInTimezone(activeEnd, direction * spanDays, timezone);
+      const startKey = formatDateForApi(nextStart, timezone);
+      const endKey = formatDateForApi(nextEnd, timezone);
+
+      setDate(nextStart);
+      setSelectionMeta({
+        rangeKey: `Custom|${startKey}|${endKey}`,
+        quickSelect: "Custom",
+        groupBy: "Days",
+      });
+      setReportRange({
+        type: "Custom",
+        startDate: nextStart,
+        endDate: nextEnd,
+      });
+      return;
+    }
+
+    const newDate = addDaysInTimezone(date, direction, timezone);
     const isToday = isSameDayInTimezone(newDate, new Date(), timezone);
     const dateKey = formatDateForApi(newDate, timezone);
 
@@ -90,24 +203,9 @@ export default function DateControls({
     });
   };
 
-  const handleNext = () => {
-    const newDate = addDaysInTimezone(date, 1, timezone);
-    const isToday = isSameDayInTimezone(newDate, new Date(), timezone);
-    const dateKey = formatDateForApi(newDate, timezone);
+  const handlePrev = () => stepDateRange(-1);
 
-    setDate(newDate);
-    setSelectionMeta({
-      rangeKey: `Day|${dateKey}|${dateKey}`,
-      quickSelect: isToday ? "Today" : "Day",
-      groupBy: "Days",
-    });
-
-    setReportRange({
-      type: "Day",
-      startDate: newDate,
-      endDate: newDate,
-    });
-  };
+  const handleNext = () => stepDateRange(1);
 
   return (
     <div className="relative flex w-full min-w-0 flex-wrap items-center justify-between gap-2 sm:gap-3 lg:ml-auto lg:w-auto lg:justify-end">
