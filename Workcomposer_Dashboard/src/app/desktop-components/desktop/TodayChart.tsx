@@ -77,21 +77,19 @@ export default function TodayChart({
 
     return (
         <div
-            className={`relative flex flex-col h-full w-full rounded-2xl border p-4 transition-all duration-300 ${
-                isDark
-                    ? "bg-[#0E172A] border-[#1E293B] shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
-                    : "bg-white border-gray-200 shadow-sm"
-            }`}
+            className={`relative flex flex-col h-full w-full rounded-2xl border p-4 transition-all duration-300 ${isDark
+                ? "bg-[#0E172A] border-[#1E293B] shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
+                : "bg-white border-gray-200 shadow-sm"
+                }`}
         >
             {/* Header */}
             <div className="flex items-center justify-between mb-3 px-1">
                 <div className="flex items-center gap-3">
                     <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                            isDark
-                                ? "bg-blue-600/20 text-blue-400 border border-blue-500/30"
-                                : "bg-blue-600 text-white"
-                        }`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDark
+                            ? "bg-blue-600/20 text-blue-400 border border-blue-500/30"
+                            : "bg-blue-600 text-white"
+                            }`}
                     >
                         <Clock3 className="h-4 w-4" />
                     </div>
@@ -115,11 +113,10 @@ export default function TodayChart({
                         if (onManualRefresh) onManualRefresh();
                         else setRefreshing(true);
                     }}
-                    className={`p-1.5 rounded-lg transition-colors ${
-                        isDark
-                            ? "text-gray-400 hover:text-white hover:bg-white/5"
-                            : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                    }`}
+                    className={`p-1.5 rounded-lg transition-colors ${isDark
+                        ? "text-gray-400 hover:text-white hover:bg-white/5"
+                        : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                        }`}
                     title="Refresh today chart"
                 >
                     <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-indigo-600 dark:text-blue-400" : ""}`} />

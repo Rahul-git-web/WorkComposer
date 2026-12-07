@@ -95,11 +95,11 @@ export default function PersonalMetricCards({
       const scheduleItems: any[] = Array.isArray(schedule)
         ? schedule
         : typeof schedule === "object"
-        ? Object.entries(schedule).map(([dayKey, dayVal]: [string, any]) => ({
+          ? Object.entries(schedule).map(([dayKey, dayVal]: [string, any]) => ({
             day: dayKey,
             ...(typeof dayVal === "object" ? dayVal : {}),
           }))
-        : [];
+          : [];
 
       if (scheduleItems.length > 0) {
         let totalWeeklyScheduledMinutes = 0;
@@ -244,15 +244,14 @@ export default function PersonalMetricCards({
             </div>
           </div>
           <span
-            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-              !hasActivityData
-                ? "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400"
-                : activityScore >= 70
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${!hasActivityData
+              ? "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400"
+              : activityScore >= 70
                 ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
                 : activityScore >= 50
-                ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60"
-                : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60"
-            }`}
+                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60"
+                  : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60"
+              }`}
           >
             {!hasActivityData ? "NO DATA" : activityScore >= 70 ? "OPTIMAL" : activityScore >= 50 ? "MODERATE" : "LOW"}
           </span>
@@ -278,13 +277,12 @@ export default function PersonalMetricCards({
         {/* Activity progress bar */}
         <div className="w-full bg-gray-100 dark:bg-slate-800 rounded-full h-2 my-2 overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
-              activityScore >= 70
-                ? "bg-emerald-500"
-                : activityScore >= 50
+            className={`h-full rounded-full transition-all duration-500 ${activityScore >= 70
+              ? "bg-emerald-500"
+              : activityScore >= 50
                 ? "bg-amber-500"
                 : "bg-rose-500"
-            }`}
+              }`}
             style={{ width: `${Math.min(100, Math.max(0, activityScore))}%` }}
           />
         </div>
@@ -354,11 +352,10 @@ export default function PersonalMetricCards({
             <>
               <span>Progress: {normCalculation.progressPercent}%</span>
               <span
-                className={`font-semibold ${
-                  normCalculation.diffPositive
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-amber-600 dark:text-amber-400"
-                }`}
+                className={`font-semibold ${normCalculation.diffPositive
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-amber-600 dark:text-amber-400"
+                  }`}
               >
                 {normCalculation.diffHoursFormatted}
               </span>
@@ -451,4 +448,5 @@ export default function PersonalMetricCards({
     </div>
   );
 }
+
 
