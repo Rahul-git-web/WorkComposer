@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import API from "@/api";
 import socket from "@/socket/socket";
 import DashboardContext from "@/context/DashboardContext";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 type Props = {
     children: React.ReactNode;
@@ -97,7 +98,13 @@ export default function AuthenticatedProviders({
                 </div>
             );
         }
-        return null;
+        return (
+            <WorkComposerLoader
+                variant="fullscreen"
+                label="Loading workspace..."
+                subLabel="Syncing your account"
+            />
+        );
     }
 
     return (

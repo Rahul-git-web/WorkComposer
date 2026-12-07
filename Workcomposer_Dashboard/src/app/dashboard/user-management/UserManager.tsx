@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { createPortal } from "react-dom";
 import API from "@/api";
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 import toast from "react-hot-toast";
 import { Search } from 'lucide-react';
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 interface User {
   _id: string;
@@ -333,334 +334,338 @@ const UserManager = ({
 
             <div className="p-6">
               {loading ? (
-                <div className="py-12 text-center text-lg font-medium text-gray-600 dark:text-slate-300">
-                  Loading users...
-                </div>
+                <WorkComposerLoader
+                  variant="inline"
+                  size="md"
+                  showLogo
+                  label="Loading users..."
+                  className="flex-col py-12"
+                />
               ) : (
                 <>
-              {/* TABS */}
+                  {/* TABS */}
 
-              <div className="border-b border-gray-200 dark:border-slate-700 mb-3">
-                <nav className="flex gap-8">
-                  <button
-                    onClick={() => setActiveTab("Teams")}
-                    className={`pb-2 border-b-2 text-sm font-medium ${activeTab === "Teams"
-                      ? "border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400"
-                      : "border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
-                      }`}
-                  >
-                    Teams
-                  </button>
-
-                  <button
-                    onClick={() => setActiveTab("Users")}
-                    className={`pb-2 border-b-2 text-sm font-medium ${activeTab === "Users"
-                      ? "border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400"
-                      : "border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
-                      }`}
-                  >
-                    Users
-                  </button>
-                </nav>
-              </div>
-
-              {/* USERS TAB */}
-
-              {activeTab === "Users" && (
-                <div className="space-y-5">
-                  {/* Top */}
-
-                  <div className="grid grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-2"> Search Users </label>
-
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-slate-400" />
-                        <input
-                          type="text"
-                          placeholder="Search by name or email..."
-                          value={search}
-                          onChange={(e) =>
-                            setSearch(e.target.value)
-                          }
-                          className="w-full rounded-md border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 placeholder-gray-400 dark:placeholder-slate-500 px-4 py-2 pl-10 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        ></input>
-
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-2">Filter by Team</label>
-
-                      <select
-                        value={userTeamFilter}
-                        onChange={(e) =>
-                          setUserTeamFilter(e.target.value)
-                        }
-                        className="w-full rounded-md border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  <div className="border-b border-gray-200 dark:border-slate-700 mb-3">
+                    <nav className="flex gap-8">
+                      <button
+                        onClick={() => setActiveTab("Teams")}
+                        className={`pb-2 border-b-2 text-sm font-medium ${activeTab === "Teams"
+                          ? "border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400"
+                          : "border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
+                          }`}
                       >
-                        <option value="">All Teams</option>
+                        Teams
+                      </button>
 
-                        {filteredTeams.map(
-                          (team, index) =>
-                            team && (
-                              <option
-                                key={team}
-                                value={team}
-                              >
-                                {team}
-                              </option>
-                            )
-                        )}
-                      </select>
-                    </div>
+                      <button
+                        onClick={() => setActiveTab("Users")}
+                        className={`pb-2 border-b-2 text-sm font-medium ${activeTab === "Users"
+                          ? "border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400"
+                          : "border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
+                          }`}
+                      >
+                        Users
+                      </button>
+                    </nav>
                   </div>
 
-                  {/* SELECTION */}
+                  {/* USERS TAB */}
 
-                  <div className="flex items-center justify-between text-sm">
-                    <p className="text-gray-600 dark:text-slate-400">{
-                      filteredUsers.filter((user) =>
-                        selectedUsers.includes(user._id || (user as any).id)
-                      ).length
-                    } selected
-                    </p>
+                  {activeTab === "Users" && (
+                    <div className="space-y-5">
+                      {/* Top */}
 
-                    <p className="text-gray-600 dark:text-slate-400">Total: {filteredUsers.length}{" "}
-                      {filteredUsers.length === 1 ? "user" : "users"}
-                    </p>
-                  </div>
+                      <div className="grid grid-cols-2 gap-6">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-2"> Search Users </label>
 
-                  {/* TABLE */}
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-slate-400" />
+                            <input
+                              type="text"
+                              placeholder="Search by name or email..."
+                              value={search}
+                              onChange={(e) =>
+                                setSearch(e.target.value)
+                              }
+                              className="w-full rounded-md border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 placeholder-gray-400 dark:placeholder-slate-500 px-4 py-2 pl-10 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            ></input>
 
-                  <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
-                    <table className="min-w-full">
+                          </div>
+                        </div>
 
-                      {/* HEADER */}
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-2">Filter by Team</label>
 
-                      <thead className="bg-gray-50 dark:bg-slate-900/60 border-b border-gray-200 dark:border-slate-700">
-                        <tr>
-
-                          <th className="px-4 py-4 text-left w-[70%]">
-                            <div className="flex items-center gap-3">
-
-                              <input
-                                type="checkbox"
-
-                                checked={
-                                  filteredUsers.length > 0 &&
-                                  filteredUsers.every((user) =>
-                                    selectedUsers.includes(user._id || (user as any).id)
-                                  )
-                                }
-                                onChange={handleSelectAllUsers}
-                                className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
-                              ></input>
-
-                              <span className="text-sm font-medium text-gray-900 dark:text-slate-200">Select all {filteredUsers.length} on this page</span>
-                            </div>
-                          </th>
-
-                          <th className="px-4 py-4 text-left text-sm font-semibold text-gray-900 dark:text-slate-200">Team</th>
-                        </tr>
-                      </thead>
-
-                      {/* BODY  */}
-
-                      <tbody className="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
-                        {filteredUsers.map((user) =>
-                        (
-                          <tr
-                            key={user._id || user.email}
-
-                            className="hover:bg-gray-50 dark:hover:bg-slate-700/50"
+                          <select
+                            value={userTeamFilter}
+                            onChange={(e) =>
+                              setUserTeamFilter(e.target.value)
+                            }
+                            className="w-full rounded-md border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           >
-                            <td className="px-4 py-5">
-                              <div className="flex items-center gap-4">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedUsers.includes(user._id || (user as any).id)}
-                                  onChange={() =>
-                                    handleUserSelect(user._id || (user as any).id)
-                                  }
-                                  className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
-                                ></input>
+                            <option value="">All Teams</option>
 
-                                {getAvatar(user.avatar) ? (
-                                  <img
-                                    src={getAvatar(user.avatar)}
-                                    alt={user.name || user.email}
-                                    width={44}
-                                    height={44}
-                                    className="h-11 w-11 rounded-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="h-11 w-11 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-semibold text-sm">
-                                    {getInitials(user)}
-                                  </div>
-                                )}
+                            {filteredTeams.map(
+                              (team, index) =>
+                                team && (
+                                  <option
+                                    key={team}
+                                    value={team}
+                                  >
+                                    {team}
+                                  </option>
+                                )
+                            )}
+                          </select>
+                        </div>
+                      </div>
 
-                                <div>
-                                  <p className="text-sm font-semibold text-gray-900 dark:text-white leading-none">
-                                    {`${user.firstName || ""} ${user.lastName || ""}`.trim() || user.name || user.email}
-                                  </p>
+                      {/* SELECTION */}
 
-                                  <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{user.email}</p>
-                                  {(() => {
-                                    const coManagers = (
-                                      Array.isArray(user.managers) && user.managers.length > 0
-                                        ? user.managers
-                                        : user.manager
-                                          ? [user.manager]
-                                          : []
-                                    )
-                                      .filter(
-                                        (m: any) =>
-                                          m &&
-                                          typeof m === "object" &&
-                                          (m._id || m.id) !== userId
+                      <div className="flex items-center justify-between text-sm">
+                        <p className="text-gray-600 dark:text-slate-400">{
+                          filteredUsers.filter((user) =>
+                            selectedUsers.includes(user._id || (user as any).id)
+                          ).length
+                        } selected
+                        </p>
+
+                        <p className="text-gray-600 dark:text-slate-400">Total: {filteredUsers.length}{" "}
+                          {filteredUsers.length === 1 ? "user" : "users"}
+                        </p>
+                      </div>
+
+                      {/* TABLE */}
+
+                      <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+                        <table className="min-w-full">
+
+                          {/* HEADER */}
+
+                          <thead className="bg-gray-50 dark:bg-slate-900/60 border-b border-gray-200 dark:border-slate-700">
+                            <tr>
+
+                              <th className="px-4 py-4 text-left w-[70%]">
+                                <div className="flex items-center gap-3">
+
+                                  <input
+                                    type="checkbox"
+
+                                    checked={
+                                      filteredUsers.length > 0 &&
+                                      filteredUsers.every((user) =>
+                                        selectedUsers.includes(user._id || (user as any).id)
                                       )
-                                      .map(
-                                        (m: any) =>
-                                          `${m.firstName || ""} ${m.lastName || ""}`.trim() ||
-                                          m.email
-                                      )
-                                      .filter(Boolean);
-                                    if (coManagers.length === 0) return null;
-                                    return (
-                                      <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-1">
-                                        Co-managers: {coManagers.join(", ")}
-                                      </p>
-                                    );
-                                  })()}
+                                    }
+                                    onChange={handleSelectAllUsers}
+                                    className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                                  ></input>
+
+                                  <span className="text-sm font-medium text-gray-900 dark:text-slate-200">Select all {filteredUsers.length} on this page</span>
                                 </div>
-                              </div>
-                            </td>
+                              </th>
 
+                              <th className="px-4 py-4 text-left text-sm font-semibold text-gray-900 dark:text-slate-200">Team</th>
+                            </tr>
+                          </thead>
 
-                            {/* TEAM */}
+                          {/* BODY  */}
 
-
-                            <td className="px-4 py-5 text-gray-500 dark:text-slate-400 text-sm">{user.team || "Default team"}</td>
-                          </tr>
-                        )
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* TEAMS TAB */}
-
-              {activeTab === "Teams" && (
-                <div className="space-y-5">
-                  <span className="text-gray-700 dark:text-slate-200 text-sm font-semibold">Search Teams</span>
-
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="Search teams..."
-                      value={teamSearch}
-                      onChange={(e) => setTeamSearch(e.target.value)}
-                      className="w-full rounded-md border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 placeholder-gray-400 dark:placeholder-slate-500 px-4 py-2 pl-10 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-slate-400" />
-                  </div>
-
-                  {/* Selection Row */}
-
-                  <div className="flex items-center justify-between mb-3 text-sm">
-                    <p className="text-gray-600 dark:text-slate-400"> {selectedTeams.length} selected</p>
-
-                    <p className="text-gray-600 dark:text-slate-400">Total: {filteredTeams.length}{" "}
-                      {filteredTeams.length === 1 ? "team" : "teams"}
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
-                    <table className="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
-
-                      <thead className="bg-gray-50 dark:bg-slate-900/60">
-                        <tr className="border-b border-gray-200 dark:border-slate-700">
-                          <th className="px-3.5 py-3.5 text-left">
-                            <div className="flex items-center gap-3">
-                              <input
-                                type="checkbox"
-
-                                checked={
-                                  filteredTeams.length > 0 &&
-                                  filteredTeams.every((team) =>
-                                    selectedTeams.includes(team)
-                                  )
-                                }
-                                onChange={handleSelectAllTeams}
-                                className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
-                              />
-
-                              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                Select all {filteredTeams.length} on this page
-                              </span>
-                            </div>
-                          </th>
-                        </tr>
-                      </thead>
-
-                      <tbody className="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
-                        {filteredTeams.map(
-                          (team, index) =>
-                            team && (
+                          <tbody className="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
+                            {filteredUsers.map((user) =>
+                            (
                               <tr
-                                key={team}
+                                key={user._id || user.email}
+
                                 className="hover:bg-gray-50 dark:hover:bg-slate-700/50"
                               >
-                                <td className="px-4 py-4">
-                                  <div className="flex items-center gap-3">
+                                <td className="px-4 py-5">
+                                  <div className="flex items-center gap-4">
                                     <input
                                       type="checkbox"
-                                      checked={selectedTeams.includes(team)}
+                                      checked={selectedUsers.includes(user._id || (user as any).id)}
                                       onChange={() =>
-                                        handleTeamSelect(team)
+                                        handleUserSelect(user._id || (user as any).id)
                                       }
                                       className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
-                                    />
+                                    ></input>
 
-                                    <span className="text-sm text-gray-900 dark:text-slate-200">
-                                      {team}
-                                    </span>
+                                    {getAvatar(user.avatar) ? (
+                                      <img
+                                        src={getAvatar(user.avatar)}
+                                        alt={user.name || user.email}
+                                        width={44}
+                                        height={44}
+                                        className="h-11 w-11 rounded-full object-cover"
+                                      />
+                                    ) : (
+                                      <div className="h-11 w-11 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-semibold text-sm">
+                                        {getInitials(user)}
+                                      </div>
+                                    )}
+
+                                    <div>
+                                      <p className="text-sm font-semibold text-gray-900 dark:text-white leading-none">
+                                        {`${user.firstName || ""} ${user.lastName || ""}`.trim() || user.name || user.email}
+                                      </p>
+
+                                      <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{user.email}</p>
+                                      {(() => {
+                                        const coManagers = (
+                                          Array.isArray(user.managers) && user.managers.length > 0
+                                            ? user.managers
+                                            : user.manager
+                                              ? [user.manager]
+                                              : []
+                                        )
+                                          .filter(
+                                            (m: any) =>
+                                              m &&
+                                              typeof m === "object" &&
+                                              (m._id || m.id) !== userId
+                                          )
+                                          .map(
+                                            (m: any) =>
+                                              `${m.firstName || ""} ${m.lastName || ""}`.trim() ||
+                                              m.email
+                                          )
+                                          .filter(Boolean);
+                                        if (coManagers.length === 0) return null;
+                                        return (
+                                          <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-1">
+                                            Co-managers: {coManagers.join(", ")}
+                                          </p>
+                                        );
+                                      })()}
+                                    </div>
                                   </div>
                                 </td>
+
+
+                                {/* TEAM */}
+
+
+                                <td className="px-4 py-5 text-gray-500 dark:text-slate-400 text-sm">{user.team || "Default team"}</td>
                               </tr>
                             )
-                        )}
-                      </tbody>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
-                    </table>
-                  </div>
-                </div>
-              )}
+                  {/* TEAMS TAB */}
 
-              {/* FOOTER */}
+                  {activeTab === "Teams" && (
+                    <div className="space-y-5">
+                      <span className="text-gray-700 dark:text-slate-200 text-sm font-semibold">Search Teams</span>
 
-              <div className="mt-6 flex justify-end gap-3">
-                <button
-                  onClick={handleCloseModal}
-                  className="rounded-md bg-white dark:bg-slate-700 px-4 py-2 text-sm font-medium text-gray-700 dark:text-slate-200 border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-600"
-                >
-                  Close
-                </button>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          placeholder="Search teams..."
+                          value={teamSearch}
+                          onChange={(e) => setTeamSearch(e.target.value)}
+                          className="w-full rounded-md border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 placeholder-gray-400 dark:placeholder-slate-500 px-4 py-2 pl-10 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
 
-                <button
-                  onClick={assignUsersToManager}
-                  disabled={saving}
-                  className={`rounded-md px-4 py-2 text-sm font-medium text-white
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-slate-400" />
+                      </div>
+
+                      {/* Selection Row */}
+
+                      <div className="flex items-center justify-between mb-3 text-sm">
+                        <p className="text-gray-600 dark:text-slate-400"> {selectedTeams.length} selected</p>
+
+                        <p className="text-gray-600 dark:text-slate-400">Total: {filteredTeams.length}{" "}
+                          {filteredTeams.length === 1 ? "team" : "teams"}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+                        <table className="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+
+                          <thead className="bg-gray-50 dark:bg-slate-900/60">
+                            <tr className="border-b border-gray-200 dark:border-slate-700">
+                              <th className="px-3.5 py-3.5 text-left">
+                                <div className="flex items-center gap-3">
+                                  <input
+                                    type="checkbox"
+
+                                    checked={
+                                      filteredTeams.length > 0 &&
+                                      filteredTeams.every((team) =>
+                                        selectedTeams.includes(team)
+                                      )
+                                    }
+                                    onChange={handleSelectAllTeams}
+                                    className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                                  />
+
+                                  <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                    Select all {filteredTeams.length} on this page
+                                  </span>
+                                </div>
+                              </th>
+                            </tr>
+                          </thead>
+
+                          <tbody className="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
+                            {filteredTeams.map(
+                              (team, index) =>
+                                team && (
+                                  <tr
+                                    key={team}
+                                    className="hover:bg-gray-50 dark:hover:bg-slate-700/50"
+                                  >
+                                    <td className="px-4 py-4">
+                                      <div className="flex items-center gap-3">
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedTeams.includes(team)}
+                                          onChange={() =>
+                                            handleTeamSelect(team)
+                                          }
+                                          className="h-3.5 w-3.5 rounded border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                                        />
+
+                                        <span className="text-sm text-gray-900 dark:text-slate-200">
+                                          {team}
+                                        </span>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )
+                            )}
+                          </tbody>
+
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* FOOTER */}
+
+                  <div className="mt-6 flex justify-end gap-3">
+                    <button
+                      onClick={handleCloseModal}
+                      className="rounded-md bg-white dark:bg-slate-700 px-4 py-2 text-sm font-medium text-gray-700 dark:text-slate-200 border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-600"
+                    >
+                      Close
+                    </button>
+
+                    <button
+                      onClick={assignUsersToManager}
+                      disabled={saving}
+                      className={`rounded-md px-4 py-2 text-sm font-medium text-white
                      ${saving ? "bg-indigo-400 cursor-not-allowed" : "bg-indigo-600 hover:bg-indigo-700"}`
-                  }
-                >
-                  {saving ? "Saving..." : "Save"}
-                </button>
-              </div>
+                      }
+                    >
+                      {saving ? "Saving..." : "Save"}
+                    </button>
+                  </div>
                 </>
               )}
             </div>

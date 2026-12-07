@@ -8,6 +8,7 @@ import ApiKeyCard from "./ApiKeyCard";
 import EditApiKeyModal from "./EditApiKeyModal";
 import DeleteApiKeyModal from "./DeleteApiKeyModal";
 import useApiKeys from "../hooks/useApiKeys";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export default function ApiKeys() {
 
@@ -75,7 +76,7 @@ export default function ApiKeys() {
                             className="inline-flex font-medium text-[#2F6BFF] dark:text-blue-400 hover:underline cursor-pointer"
                         >
                             WorkComposer API Documentation
-                            <TbExternalLink className="w-4 h-4 ml-1.5 mt-1"/>
+                            <TbExternalLink className="w-4 h-4 ml-1.5 mt-1" />
                         </Link>
                     </p>
                 </div>
@@ -85,7 +86,13 @@ export default function ApiKeys() {
                 {/* Empty State */}
                 {loading ? (
                     <div className="flex h-64 items-center justify-center">
-                        <p className="text-gray-500 dark:text-slate-400">Loading...</p>
+                        <WorkComposerLoader
+                            variant="inline"
+                            size="md"
+                            showLogo
+                            label="Loading API keys..."
+                            className="flex-col"
+                        />
                     </div>
                 ) : apiKeys.length === 0 ? (
                     <div className="flex h-64 items-center justify-center">

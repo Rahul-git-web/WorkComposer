@@ -13,6 +13,7 @@ import DailyActivityTimeline from "./components/DailyActivityTimeline";
 import { useDashboard } from "@/context/DashboardContext";
 import { useTimeTracking } from "@/context/TimeTrackingContext";
 import { formatDateForApi, addDaysInTimezone } from "@/utils/appTimezone";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import UserProfileTrigger from "@/components/UserProfileTrigger";
 import { isTeamReportAccess } from "@/utils/reportAccess";
 import toast from "react-hot-toast";
@@ -663,14 +664,13 @@ export default function OverviewContent({
 
             {/* EMPTY / LOADING / DATA STATES */}
             {loading ? (
-              <div className="flex min-h-[180px] items-center justify-center p-6 rounded-b-2xl">
-                <div className="flex flex-col items-center">
-                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 dark:border-gray-700 border-t-indigo-600" />
-                  <p className="mt-3 text-sm font-medium text-gray-500 dark:text-gray-400">
-                    Loading tracking data...
-                  </p>
-                </div>
-              </div>
+              <WorkComposerLoader
+                variant="inline"
+                size="md"
+                showLogo
+                label="Loading tracking data..."
+                className="min-h-[200px] flex-col p-6 rounded-b-2xl"
+              />
             ) : error ? (
               <div
                 data-testid="overview-error"

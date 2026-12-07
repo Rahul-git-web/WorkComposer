@@ -39,15 +39,15 @@ export default function Subscription() {
     if (loading) {
         return (
             <div className="space-y-6">
-                <div className="h-10 w-48 animate-pulse rounded-lg bg-gray-200 dark:bg-slate-800" />
+                <div className="wc-shimmer h-10 w-48 rounded-lg bg-gray-200/80 dark:bg-[#1E293B]" />
 
-                <div className="h-48 animate-pulse rounded-2xl bg-gray-200 dark:bg-slate-800" />
+                <div className="wc-shimmer h-48 rounded-2xl bg-gray-200/80 dark:bg-[#1E293B]" />
 
                 <div className="grid gap-6 lg:grid-cols-3">
                     {[1, 2, 3].map((item) => (
                         <div
                             key={item}
-                            className="h-[520px] animate-pulse rounded-2xl bg-gray-200 dark:bg-slate-800"
+                            className="wc-shimmer h-[520px] rounded-2xl bg-gray-200/80 dark:bg-[#1E293B]"
                         />
                     ))}
                 </div>

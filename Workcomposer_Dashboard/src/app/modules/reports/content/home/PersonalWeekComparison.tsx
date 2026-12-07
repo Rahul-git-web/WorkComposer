@@ -12,6 +12,7 @@ import {
   Legend,
 } from "recharts";
 import { Calendar, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export interface DailyRecord {
   day: string; // e.g. "Nov 16"
@@ -269,12 +270,13 @@ export default function PersonalWeekComparison({
       {/* Chart Canvas */}
       <div className="w-full min-h-[200px] flex items-center justify-center">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-8">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 dark:border-gray-700 border-t-indigo-600" />
-            <p className="mt-3 text-xs font-medium text-gray-500 dark:text-slate-400">
-              Loading weekly comparison...
-            </p>
-          </div>
+          <WorkComposerLoader
+            variant="inline"
+            size="md"
+            showLogo={false}
+            label="Loading weekly comparison..."
+            className="flex-col py-8"
+          />
         ) : !hasData ? (
           <div className="w-full py-8 text-center text-xs text-gray-400 dark:text-slate-400">
             No weekly tracking history recorded yet.

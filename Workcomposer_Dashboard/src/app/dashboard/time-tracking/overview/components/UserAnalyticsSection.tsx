@@ -9,6 +9,7 @@ import { useDashboard } from "@/context/DashboardContext";
 import { useAppTimezone } from "@/hooks/useAppTimezone";
 import { formatDateForApi } from "@/utils/appTimezone";
 import API from "@/api";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 type Props = {
     userId: string;
@@ -369,12 +370,13 @@ export default function UserAnalyticsSection({
                     data-testid="user-analytics-loading"
                     className="flex min-h-[140px] w-full items-center justify-center rounded-xl border border-gray-100 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-6 shadow-xs"
                 >
-                    <div className="flex flex-col items-center">
-                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-200 dark:border-slate-700 border-t-indigo-600" />
-                        <p className="mt-2 text-xs font-medium text-gray-500 dark:text-slate-400">
-                            Loading analytics...
-                        </p>
-                    </div>
+                    <WorkComposerLoader
+                        variant="inline"
+                        size="sm"
+                        showLogo={false}
+                        label="Loading analytics..."
+                        className="flex-col"
+                    />
                 </div>
             </div>
         );

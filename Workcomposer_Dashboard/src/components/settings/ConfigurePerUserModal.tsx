@@ -12,6 +12,7 @@ import WeekdaySettingRow from "@/app/dashboard/settings/time-tracking/email-repo
 import NumberSettingRow from "@/app/dashboard/settings/time-tracking/email-reports/components/NumberSettingRow";
 import SelectSettingRow from "@/app/dashboard/settings/time-tracking/email-reports/components/SelectSettingRow";
 import ToggleSettingRow from "@/app/dashboard/settings/time-tracking/email-reports/components/ToggleSettingRow";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 
 
 type Option = {
@@ -554,9 +555,7 @@ export default function ConfigurePerUserModal({
                         <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
 
                             {loadingUsers ? (
-                                <div className="p-8 text-center text-gray-500 dark:text-gray-400">
-                                    Loading users...
-                                </div>
+                                <SkeletonTableRows rows={4} columns={3} />
                             ) : filteredUsers.length === 0 ? (
 
                                 <div className="flex h-[320px] flex-col items-center justify-center">

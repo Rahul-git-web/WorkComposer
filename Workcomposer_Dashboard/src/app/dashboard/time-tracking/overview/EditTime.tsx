@@ -950,7 +950,11 @@ const EditTime = ({ onClose, onSave }: Props) => {
                 </div>
               )}
               <div className="flex justify-center sm:justify-center">
-                <button className="inline-flex justify-center items-center rounded-md bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex justify-center items-center rounded-md bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
                   {loading ? (
                     "Saving..."
                   ) : (

@@ -2,6 +2,7 @@ import "./globals.css";
 import Script from "next/script";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/context/ThemeContext";
+import TopProgressBar from "@/components/loading/TopProgressBar";
 
 export const metadata = {
   title: "WorkComposer — Time tracking that runs quietly in the background",
@@ -31,6 +32,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <ThemeProvider>
+          <TopProgressBar />
           {children}
 
           <Toaster

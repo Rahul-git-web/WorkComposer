@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import API from "@/api";
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 import { TbSelector } from "react-icons/tb";
 import toast from 'react-hot-toast';
 
@@ -355,9 +355,9 @@ const BulkInvites = ({
                                     <button
                                         type='submit'
                                         disabled={loading}
-                                        className='inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 transition-colors duration-200'>
+                                        className='inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors duration-200'>
                                         <SendHorizontal className='h-5 w-5' />
-                                        {loading ? "Sending.." : "Send Invitations"}
+                                        {loading ? "Sending..." : "Send Invitations"}
                                     </button>
                                 </div>
                             </form>

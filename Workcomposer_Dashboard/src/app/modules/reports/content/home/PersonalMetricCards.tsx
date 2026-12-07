@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Clock, Activity, Calendar, Sparkles, CheckCircle2, AlertTriangle, Coffee } from "lucide-react";
+import { SkeletonBlock } from "@/components/loading/SectionSkeleton";
 
 interface Props {
   displayedWorkSeconds: number;
@@ -259,8 +260,8 @@ export default function PersonalMetricCards({
 
         <div className="my-2">
           {activityLoading ? (
-            <div className="h-9 flex items-center">
-              <span className="text-sm text-gray-400 animate-pulse">Calculating activity...</span>
+            <div className="h-9 flex items-center" aria-label="Calculating activity">
+              <SkeletonBlock className="h-7 w-24" />
             </div>
           ) : (
             <div className="flex items-baseline gap-2">
@@ -393,8 +394,8 @@ export default function PersonalMetricCards({
 
         <div className="my-2">
           {productivity.loading ? (
-            <div className="h-9 flex items-center">
-              <span className="text-sm text-gray-400 animate-pulse">Calculating productivity...</span>
+            <div className="h-9 flex items-center" aria-label="Calculating productivity">
+              <SkeletonBlock className="h-7 w-24" />
             </div>
           ) : productivity.isRestricted ? (
             <div>

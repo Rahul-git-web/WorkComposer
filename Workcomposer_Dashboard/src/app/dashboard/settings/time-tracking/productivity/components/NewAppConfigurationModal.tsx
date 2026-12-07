@@ -8,6 +8,7 @@ import { BsInfoCircle } from "react-icons/bs";
 import { TiWarningOutline } from "react-icons/ti";
 import { PiUmbrellaDuotone } from "react-icons/pi";
 import { useEffect, useState } from "react";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 
 type Props = {
     open: boolean;
@@ -768,9 +769,7 @@ export default function NewAppConfigurationModal({
 
                                                     {/* Rows */}
                                                     {loadingUsers ? (
-                                                        <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                                                            Loading users...
-                                                        </div>
+                                                        <SkeletonTableRows rows={4} columns={3} />
                                                     ) : filteredUsers.length === 0 ? (
                                                         <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
                                                             No users found.

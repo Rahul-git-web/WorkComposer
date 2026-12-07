@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useOptionalDesktop } from "@/context/DesktopContext";
 import toast from "react-hot-toast";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
+import SettingsLoading from "@/components/settings/SettingsLoading";
 
 type BambooHRIntegration = {
     connected?: boolean;
@@ -224,9 +226,10 @@ export default function BambooHRIntegrationPage() {
 
     if (loading) {
         return (
-            <div className="max-w-3xl mx-auto px-6 py-6">
-                <p className="text-gray-500 dark:text-gray-400">Loading...</p>
-            </div>
+            <SettingsLoading
+                label="Loading BambooHR integration..."
+                subLabel="Fetching connection settings and sync status."
+            />
         );
     }
 
@@ -331,7 +334,13 @@ export default function BambooHRIntegrationPage() {
                         </div>
 
                         {dataLoading ? (
-                            <p className="text-sm text-gray-500 dark:text-gray-400 py-4">Fetching data...</p>
+                            <WorkComposerLoader
+                                variant="inline"
+                                size="sm"
+                                showLogo={false}
+                                label="Fetching BambooHR directory..."
+                                className="py-6"
+                            />
                         ) : activeTab === "employees" ? (
                             <div className="divide-y divide-gray-100 dark:divide-gray-800">
                                 {employees.length === 0 ? (

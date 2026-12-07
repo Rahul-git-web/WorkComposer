@@ -11,6 +11,7 @@ import { useSearchParams } from 'next/navigation';
 import { Search, Check, ChevronDown, Download, Upload, Mail, SendHorizontal, Archive, CircleCheck, SearchAlert } from 'lucide-react';
 import { TbSelector } from "react-icons/tb";
 import UserProfileTrigger from "@/components/UserProfileTrigger";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 import { HiUserAdd } from "react-icons/hi";
 import { HiArrowUturnUp } from "react-icons/hi2";
 import { HiMiniUsers } from "react-icons/hi2";
@@ -873,8 +874,8 @@ export default function TeamsManagement({
                                             <tbody className='divide-y divide-gray-200 dark:divide-gray-800 bg-white dark:bg-[#0F172A]'>
                                                 {loading ? (
                                                     <tr>
-                                                        <td colSpan={6} className='py-10 text-center text-gray-500 dark:text-gray-400'>
-                                                            Loading users...
+                                                        <td colSpan={6} className='p-0'>
+                                                            <SkeletonTableRows rows={5} columns={6} />
                                                         </td>
                                                     </tr>
                                                 ) : users.length === 0 ? (

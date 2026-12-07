@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import toast from "react-hot-toast";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 type Props = {
     onClose: () => void;
@@ -121,9 +122,13 @@ export default function RecentlyDeletedTasks({ onClose }: Props) {
                 {/* CONTENT */}
                 <div className="max-h-[70vh] overflow-y-auto">
                     {loading ? (
-                        <div className="flex items-center justify-center py-16 text-sm text-gray-500 dark:text-slate-400">
-                            Loading deleted tasks...
-                        </div>
+                        <WorkComposerLoader
+                            variant="inline"
+                            size="md"
+                            showLogo
+                            label="Loading deleted tasks..."
+                            className="flex-col py-16"
+                        />
                     ) : tasks.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-16 text-gray-500 dark:text-slate-400">
                             <Trash2 className="mb-3 h-10 w-10 text-gray-300 dark:text-slate-600" />

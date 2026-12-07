@@ -9,6 +9,7 @@ import {
   HiOutlineArrowPath,
   HiOutlineExclamationCircle,
 } from "react-icons/hi2";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export function formatHoursMinutes(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -309,13 +310,13 @@ export function TeamProductivityOverview({
       {/* State Handling: Loading, Restricted, Error, Empty, Populated */}
       {isLoading ? (
         <div className="py-10 flex flex-col items-center justify-center" data-testid="team-productivity-loading">
-          <div className="relative h-10 w-10">
-            <div className="absolute inset-0 rounded-full border-4 border-gray-100 dark:border-slate-800" />
-            <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-purple-600 border-r-purple-400" />
-          </div>
-          <p className="mt-3 text-xs font-semibold text-gray-500 dark:text-slate-400">
-            Loading team productivity metrics...
-          </p>
+          <WorkComposerLoader
+            variant="inline"
+            size="md"
+            showLogo
+            label="Loading team productivity metrics..."
+            className="flex-col"
+          />
         </div>
       ) : isRestricted ? (
         <div

@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import WorkComposerLogo from "@/components/common/WorkComposerLogo";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import { CiUser } from "react-icons/ci";
 import { BsLock } from "react-icons/bs";
 import { FcGoogle } from "react-icons/fc";
@@ -265,7 +266,13 @@ function AcceptInviteUIContent() {
 export default function AcceptInviteUI() {
     return (
         <Suspense
-            fallback={<div>Loading...</div>}>
+            fallback={
+                <WorkComposerLoader
+                    variant="fullscreen"
+                    label="Loading invitation..."
+                />
+            }
+        >
             <AcceptInviteUIContent />
         </Suspense>
     )

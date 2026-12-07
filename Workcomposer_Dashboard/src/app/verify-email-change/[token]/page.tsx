@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import API from "@/api";
 import toast from "react-hot-toast";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export default function VerifyEmailChangePage() {
 
@@ -11,7 +12,7 @@ export default function VerifyEmailChangePage() {
 
     const token = params?.token as string;
 
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(Boolean(token));
     const [success, setSuccess] = useState(false);
     const [message, setMessage] = useState("");
 
@@ -51,32 +52,28 @@ export default function VerifyEmailChangePage() {
     }, [token]);
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
+        <div className="min-h-screen flex items-center justify-center bg-linear-to-b from-gray-50 to-white dark:from-slate-900 dark:to-[#090F1D] px-4 transition-colors duration-200">
 
-            <div className="w-full max-w-md rounded-xl bg-white shadow-lg p-8 text-center">
+            <div className="w-full max-w-md rounded-2xl border border-gray-100 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-lg p-8 text-center">
 
                 {loading ? (
 
-                    <>
-                        <div className="h-12 w-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
-
-                        <h2 className="mt-6 text-xl font-semibold text-gray-900">
-                            Verifying Email...
-                        </h2>
-
-                        <p className="mt-2 text-sm text-gray-500">
-                            Please wait while we verify your email change request.
-                        </p>
-                    </>
+                    <WorkComposerLoader
+                        variant="inline"
+                        size="lg"
+                        showLogo
+                        label=""
+                        className="flex-col py-4"
+                    />
 
                 ) : success ? (
 
                     <>
-                        <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-green-100">
+                        <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-green-100 dark:bg-green-950/60">
 
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                className="h-8 w-8 text-green-600"
+                                className="h-8 w-8 text-green-600 dark:text-green-400"
                                 fill="none"
                                 viewBox="0 0 24 24"
                                 stroke="currentColor"
@@ -90,11 +87,11 @@ export default function VerifyEmailChangePage() {
                             </svg>
                         </div>
 
-                        <h2 className="mt-5 text-2xl font-bold text-gray-900">
+                        <h2 className="mt-5 text-2xl font-bold text-gray-900 dark:text-white">
                             Email Verified
                         </h2>
 
-                        <p className="mt-3 text-sm text-gray-600">
+                        <p className="mt-3 text-sm text-gray-600 dark:text-slate-300">
                             {message}
                         </p>
                     </>
@@ -102,11 +99,11 @@ export default function VerifyEmailChangePage() {
                 ) : (
 
                     <>
-                        <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-red-100">
+                        <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-red-100 dark:bg-red-950/60">
 
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"
-                                className="h-8 w-8 text-red-600"
+                                className="h-8 w-8 text-red-600 dark:text-red-400"
                                 fill="none"
                                 viewBox="0 0 24 24"
                                 stroke="currentColor"
@@ -120,12 +117,12 @@ export default function VerifyEmailChangePage() {
                             </svg>
                         </div>
 
-                        <h2 className="mt-5 text-2xl font-bold text-gray-900">
+                        <h2 className="mt-5 text-2xl font-bold text-gray-900 dark:text-white">
                             Verification Failed
                         </h2>
 
-                        <p className="mt-3 text-sm text-gray-600">
-                            {message}
+                        <p className="mt-3 text-sm text-gray-600 dark:text-slate-300">
+                            {message || (!token ? "Missing verification token." : "Invalid or expired verification link.")}
                         </p>
                     </>
 

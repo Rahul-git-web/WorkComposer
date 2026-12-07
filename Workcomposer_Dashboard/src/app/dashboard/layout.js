@@ -12,6 +12,7 @@ import { useRouter, usePathname } from "next/navigation";
 import Inbox from "@/app/components/Inbox";
 import socket from "@/socket/socket";
 import OfflineBanner from "@/components/common/OfflineBanner";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export default function DashboardLayout({ children }) {
   const [user, setUser] = useState(null);
@@ -159,9 +160,11 @@ export default function DashboardLayout({ children }) {
       );
     }
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-[#090F1D]">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
-      </div>
+      <WorkComposerLoader
+        variant="fullscreen"
+        label="Loading dashboard..."
+        subLabel="Preparing your workspace"
+      />
     );
   }
 

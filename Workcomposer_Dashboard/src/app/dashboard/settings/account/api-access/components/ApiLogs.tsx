@@ -4,6 +4,7 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { useApiLogs } from "../hooks/useApiLogs";
 import DateRangePicker from "./DateRangePicker";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 
 export default function ApiLogs() {
     const [dateRange, setDateRange] = useState({
@@ -58,8 +59,8 @@ export default function ApiLogs() {
             </div>
 
             {loading ? (
-                <div className="flex h-72 items-center justify-center">
-                    <p className="text-gray-500 dark:text-slate-400">Loading...</p>
+                <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A]">
+                    <SkeletonTableRows rows={5} columns={4} />
                 </div>
             ) : !logs.length ? (
                 <div className="flex h-72 items-center justify-center rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A]">

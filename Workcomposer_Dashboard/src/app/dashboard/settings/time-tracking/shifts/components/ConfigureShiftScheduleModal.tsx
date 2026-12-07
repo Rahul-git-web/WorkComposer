@@ -6,6 +6,7 @@ import { useEffect, useState, useRef } from "react";
 import API from "@/api";
 import toast from "react-hot-toast";
 import ConfigureUserShiftModal from "./ConfigureUserShiftModal";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 
 type Props = {
     open: boolean;
@@ -391,9 +392,7 @@ export default function ConfigureShiftScheduleModal({
                                 <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
 
                                     {loadingUsers ? (
-                                        <div className="p-8 text-center text-gray-500 dark:text-gray-400">
-                                            Loading users...
-                                        </div>
+                                        <SkeletonTableRows rows={4} columns={3} />
                                     ) : filteredUsers.length === 0 ? (
 
                                         <div className="flex h-[320px] flex-col items-center justify-center">

@@ -4,6 +4,7 @@ import API from "@/api";
 import { CiDesktop } from "react-icons/ci";
 import { TbLogout } from "react-icons/tb";
 import { X } from 'lucide-react';
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
@@ -115,11 +116,13 @@ const DeviceModal = ({
                             </div>
                             <div className='mt-4 space-y-4'>
                                 {loading ? (
-
-                                    <p className="text-sm text-gray-500 dark:text-slate-400">
-                                        Loading devices...
-                                    </p>
-
+                                    <WorkComposerLoader
+                                        variant="inline"
+                                        size="sm"
+                                        showLogo={false}
+                                        label="Loading devices..."
+                                        className="py-4"
+                                    />
                                 ) : devices.length === 0 ? (
 
                                     <p className="text-sm text-gray-500 dark:text-slate-400">

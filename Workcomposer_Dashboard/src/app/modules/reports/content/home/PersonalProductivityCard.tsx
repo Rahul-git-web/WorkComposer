@@ -7,6 +7,7 @@ import {
   HiOutlineArrowRight,
   HiOutlineCube,
 } from "react-icons/hi2";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export function formatHoursMinutes(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -125,15 +126,13 @@ export function PersonalProductivityCard({
 
       {/* Body State Handling */}
       {isLoading ? (
-        <div className="py-10 flex flex-col items-center justify-center">
-          <div className="relative h-10 w-10">
-            <div className="absolute inset-0 rounded-full border-4 border-gray-100 dark:border-slate-800" />
-            <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-indigo-600 border-r-indigo-400" />
-          </div>
-          <p className="mt-3 text-xs font-semibold text-gray-500 dark:text-slate-400">
-            Loading productivity metrics...
-          </p>
-        </div>
+        <WorkComposerLoader
+          variant="inline"
+          size="md"
+          showLogo
+          label="Loading productivity metrics..."
+          className="flex-col py-10"
+        />
       ) : isRestricted ? (
         <div className="py-8 px-4 my-2 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/40 flex flex-col items-center text-center">
           <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400 mb-3">

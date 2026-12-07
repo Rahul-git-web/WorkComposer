@@ -2,6 +2,7 @@
 
 import { useInvoices } from "../hooks/useInvoices";
 import { FileText, Download } from "lucide-react";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 
 export default function Invoices() {
     const {
@@ -11,8 +12,8 @@ export default function Invoices() {
 
     if (loading) {
         return (
-            <div className="rounded-3xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-8 text-gray-700 dark:text-slate-300">
-                Loading invoices...
+            <div className="rounded-3xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-4 shadow-sm">
+                <SkeletonTableRows rows={4} columns={4} />
             </div>
         );
     }

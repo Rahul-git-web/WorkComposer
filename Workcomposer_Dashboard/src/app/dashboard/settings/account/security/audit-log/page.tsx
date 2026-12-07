@@ -13,7 +13,7 @@ import {
 import API from "@/api";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import SettingsLoading from "@/components/settings/SettingsLoading";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 import toast from "react-hot-toast";
 import {
     resolveAvatarUrl,
@@ -535,7 +535,7 @@ export default function AuditLogPage() {
                                 <tbody>
                                     <tr>
                                         <td colSpan={4} className="p-0">
-                                            <SettingsLoading />
+                                            <SkeletonTableRows rows={6} columns={4} />
                                         </td>
                                     </tr>
                                 </tbody>

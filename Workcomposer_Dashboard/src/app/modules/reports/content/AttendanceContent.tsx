@@ -6,6 +6,7 @@ import AttendanceCard from "@/app/dashboard/time-tracking/attendance/AttendanceC
 import type { ReportContentProps } from "../types";
 import { formatDateForApi } from "@/utils/appTimezone";
 import { useAppTimezone } from "@/hooks/useAppTimezone";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export default function AttendanceContent({
     reportRange,
@@ -26,6 +27,7 @@ export default function AttendanceContent({
 
     const [users, setUsers] = useState<any[]>([]);
     const [allUsers, setAllUsers] = useState<any[]>([]);
+    const [loading, setLoading] = useState<boolean>(true);
 
     useEffect(() => {
         let mounted = true;
@@ -55,6 +57,7 @@ export default function AttendanceContent({
     }, []);
 
     useEffect(() => {
+        let active = true;
         const fetchAttendance = async () => {
             try {
                 const startDate = formatDateForApi(reportRange.startDate, timezone);
@@ -83,14 +86,25 @@ export default function AttendanceContent({
                     },
                 });
 
-                setUsers(Array.isArray(data) ? data : []);
+                if (active) {
+                    setUsers(Array.isArray(data) ? data : []);
+                }
             } catch (error) {
                 console.error("ATTENDANCE ERROR:", error);
-                setUsers([]);
+                if (active) {
+                    setUsers([]);
+                }
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
             }
         };
 
         fetchAttendance();
+        return () => {
+            active = false;
+        };
     }, [
         reportRange,
         selectedUsers,
@@ -100,6 +114,17 @@ export default function AttendanceContent({
         refreshKey,
         timezone,
     ]);
+
+    if (loading || isRefreshing) {
+        return (
+            <WorkComposerLoader
+                variant="card"
+                label="Fetching content..."
+                subLabel="Please wait while we update the attendance"
+                className="min-h-[300px] rounded-lg"
+            />
+        );
+    }
 
     return (
         <AttendanceCard

@@ -13,6 +13,7 @@ import { FcGoogle } from "react-icons/fc";
 import { FaApple } from "react-icons/fa";
 import Microsoft from "@/assets/microsoft.svg";
 import WorkComposerLogo from "@/components/common/WorkComposerLogo";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import toast from "react-hot-toast";
 
 const FreeTrialFormContent = () => {
@@ -581,7 +582,14 @@ const FreeTrialFormContent = () => {
 
 export default function FreeTrialForm() {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <WorkComposerLoader
+          variant="fullscreen"
+          label="Loading sign up..."
+        />
+      }
+    >
       <FreeTrialFormContent />
     </Suspense>
   );

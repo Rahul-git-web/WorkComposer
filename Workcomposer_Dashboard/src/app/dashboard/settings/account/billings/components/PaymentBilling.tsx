@@ -19,8 +19,8 @@ export default function PaymentBilling() {
     if (loading) {
         return (
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
-                <div className="h-72 animate-pulse rounded-3xl bg-gray-200 dark:bg-slate-800 xl:col-span-3" />
-                <div className="h-72 animate-pulse rounded-3xl bg-gray-200 dark:bg-slate-800 xl:col-span-2" />
+                <div className="wc-shimmer h-72 rounded-3xl bg-gray-200/80 dark:bg-[#1E293B] xl:col-span-3" />
+                <div className="wc-shimmer h-72 rounded-3xl bg-gray-200/80 dark:bg-[#1E293B] xl:col-span-2" />
             </div>
         );
     }

@@ -6,6 +6,7 @@ import API from "@/api";
 import Image from "next/image";
 
 import WorkComposerLogo from "@/components/common/WorkComposerLogo";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import mailVerify from "@/assets/email-verify.png";
 import { ArrowRight } from "lucide-react";
 
@@ -114,10 +115,16 @@ const MailVerifyContent = () => {
 };
 
 export default function MailVerify() {
-  return(
+  return (
     <Suspense
-    fallback={<div>Loading...</div>}>
-    <MailVerifyContent />
+      fallback={
+        <WorkComposerLoader
+          variant="fullscreen"
+          label="Loading verification..."
+        />
+      }
+    >
+      <MailVerifyContent />
     </Suspense>
-  )
+  );
 }

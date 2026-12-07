@@ -11,6 +11,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { Clock, AlertCircle } from "lucide-react";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 export interface HourItem {
   time: string;
@@ -130,12 +131,13 @@ export default function PersonalDayTimeline({ data, loading, timezone }: Props) 
       {/* Chart Canvas or Empty State */}
       <div className="w-full min-h-[220px] flex items-center justify-center">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-8">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 dark:border-gray-700 border-t-indigo-600" />
-            <p className="mt-3 text-xs font-medium text-gray-500 dark:text-slate-400">
-              Loading day timeline...
-            </p>
-          </div>
+          <WorkComposerLoader
+            variant="inline"
+            size="md"
+            showLogo={false}
+            label="Loading day timeline..."
+            className="flex-col py-8"
+          />
         ) : !hasActivity ? (
           <div className="w-full py-10 px-4 text-center rounded-xl bg-gray-50/70 dark:bg-[#1E293B]/40 border border-dashed border-gray-200 dark:border-[#22324D]">
             <Clock className="w-10 h-10 mx-auto text-gray-300 dark:text-slate-600 mb-2" />

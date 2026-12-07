@@ -122,7 +122,7 @@ export default function TodayChart({
                     }`}
                     title="Refresh today chart"
                 >
-                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-blue-400" : ""}`} />
+                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-indigo-600 dark:text-blue-400" : ""}`} />
                 </button>
             </div>
 

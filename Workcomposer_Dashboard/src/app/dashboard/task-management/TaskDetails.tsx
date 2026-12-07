@@ -9,6 +9,7 @@ import DeleteTaskModal from "./DeleteTaskModal";
 import { useContext } from "react";
 import DashboardContext, { useDashboard } from "@/context/DashboardContext";
 import toast from "react-hot-toast";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 const TaskDetails = ({
     setShowTaskModal,
@@ -382,7 +383,7 @@ const TaskDetails = ({
                                                         onClick={(e) => {
                                                             if (isReadOnly) return;
 
-                                                             e.stopPropagation();
+                                                            e.stopPropagation();
 
                                                             setShowPriority(!showPriority);
                                                             setShowStatus(false);
@@ -706,9 +707,13 @@ const TaskDetails = ({
 
                                             <div className="mt-4 space-y-4 max-h-64 overflow-y-auto pr-1">
                                                 {loadingComments ? (
-                                                    <p className="text-sm text-gray-500 dark:text-slate-400">
-                                                        Loading comments...
-                                                    </p>
+                                                    <WorkComposerLoader
+                                                        variant="inline"
+                                                        size="sm"
+                                                        showLogo={false}
+                                                        label="Loading comments..."
+                                                        className="py-3"
+                                                    />
                                                 ) : comments.length === 0 ? (
                                                     <p className="text-sm text-gray-500 dark:text-slate-400">
                                                         No comments yet.

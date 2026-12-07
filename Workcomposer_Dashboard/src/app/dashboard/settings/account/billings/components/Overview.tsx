@@ -49,7 +49,7 @@ export default function Overview({
                 {[1, 2, 3].map((item) => (
                     <div
                         key={item}
-                        className="h-72 animate-pulse rounded-2xl bg-gray-200 dark:bg-slate-800"
+                        className="wc-shimmer h-72 rounded-2xl bg-gray-200/80 dark:bg-[#1E293B]"
                     />
                 ))}
             </div>

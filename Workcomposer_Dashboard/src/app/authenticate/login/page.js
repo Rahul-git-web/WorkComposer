@@ -10,6 +10,7 @@ import { FcGoogle } from "react-icons/fc";
 import { FaApple } from "react-icons/fa";
 import Microsoft from "@/assets/microsoft.svg";
 import WorkComposerLogo from "@/components/common/WorkComposerLogo";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import toast from "react-hot-toast";
 import { reconnectSocketWithToken } from "@/socket/socket";
 
@@ -466,7 +467,14 @@ const SignInContent = () => {
 
 export default function SignInPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense
+      fallback={
+        <WorkComposerLoader
+          variant="fullscreen"
+          label="Loading sign in..."
+        />
+      }
+    >
       <SignInContent />
     </Suspense>
   );

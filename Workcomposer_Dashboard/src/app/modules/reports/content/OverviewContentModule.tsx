@@ -12,6 +12,7 @@ import { useTimeTracking } from "@/context/TimeTrackingContext";
 import { useOptionalTimer } from "@/context/TimerContext";
 import { useDashboard } from "@/context/DashboardContext";
 import { isTeamReportAccess } from "@/utils/reportAccess";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 import type { ReportContentProps } from "../types";
 
@@ -375,28 +376,12 @@ export default function OverviewContentModule({
     return (
         <>
             {isRefreshing ? (
-                <div className="flex min-h-[300px] items-center justify-center rounded-lg border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A]">
-                    <div className="flex flex-col items-center justify-center">
-                        {/* Spinner */}
-                        <div className="relative h-12 w-12">
-                            <div className="absolute inset-0 rounded-full border-4 border-gray-100 dark:border-slate-800" />
-
-                            <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-indigo-600 border-r-indigo-400" />
-
-                            <div className="absolute inset-2 rounded-full bg-white dark:bg-slate-900" />
-
-                            <div className="absolute inset-[14px] rounded-full bg-indigo-600 animate-pulse" />
-                        </div>
-
-                        <p className="mt-4 text-sm font-semibold text-gray-700 dark:text-slate-200">
-                            Fetching content...
-                        </p>
-
-                        <p className="mt-1 text-xs text-gray-400 dark:text-slate-400">
-                            Please wait while we update the overview
-                        </p>
-                    </div>
-                </div>
+                <WorkComposerLoader
+                    variant="card"
+                    label="Fetching content..."
+                    subLabel="Please wait while we update the overview"
+                    className="min-h-[300px] rounded-lg"
+                />
             ) : (
 
                 <OverviewContent

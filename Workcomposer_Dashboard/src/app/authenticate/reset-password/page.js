@@ -3,6 +3,7 @@
 import { useSearchParams, useRouter } from "next/navigation";
 import API from "@/api";
 import WorkComposerLogo from "@/components/common/WorkComposerLogo";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import { GoLock } from "react-icons/go";
 import { useState, Suspense } from "react";
 import { HiOutlineCheckCircle } from "react-icons/hi2";
@@ -161,7 +162,14 @@ const ResetPasswordContent = () => {
 
 export default function ResetPassword() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense
+      fallback={
+        <WorkComposerLoader
+          variant="fullscreen"
+          label="Loading password reset..."
+        />
+      }
+    >
       <ResetPasswordContent />
     </Suspense>
   );
