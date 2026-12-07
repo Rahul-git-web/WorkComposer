@@ -2,7 +2,7 @@
 
 import API from "@/api";
 import toast from "react-hot-toast";
-import { AppWindow, Users, User, CheckCircle2, Check, Search } from "lucide-react";
+import { AppWindow, Users, User, CheckCircle2, Check, Search, X } from "lucide-react";
 import { LuCircleCheck } from "react-icons/lu";
 import { BsInfoCircle } from "react-icons/bs";
 import { TiWarningOutline } from "react-icons/ti";
@@ -16,6 +16,12 @@ type Props = {
     onClose: () => void;
     onSuccess: () => void;
 };
+const getEntityId = (item: any): string => {
+    if (!item) return "";
+    if (typeof item === "string") return item;
+    return String(item._id ?? item.id ?? "");
+};
+
 export default function NewAppConfigurationModal({
     open,
     editingApp,
@@ -27,39 +33,44 @@ export default function NewAppConfigurationModal({
     const [classification, setClassification] = useState("productive");
     const [preventBreakMode, setPreventBreakMode] = useState(false);
     const [disableIdleCalculation, setDisableIdleCalculation] = useState(false);
-    const [keepTrackingLowActivity, setKeepTrackingLowActivity] = useState(true);
     const [activeTab, setActiveTab] = useState<"details" | "exclusions">("details");
     const [exclusionTab, setExclusionTab] = useState<"teams" | "users">("teams");
     const [teams, setTeams] = useState<any[]>([]);
     const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
     const [teamSearch, setTeamSearch] = useState("");
+    const [loadingTeams, setLoadingTeams] = useState(false);
     const [users, setUsers] = useState<any[]>([]);
     const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
     const [userSearch, setUserSearch] = useState("");
     const [selectedTeamFilter, setSelectedTeamFilter] = useState("all");
     const [loadingUsers, setLoadingUsers] = useState(false);
+    const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
     const [saving, setSaving] = useState(false);
+
+    const resetModalFilters = () => {
+        setTeamSearch("");
+        setUserSearch("");
+        setSelectedTeamFilter("all");
+        setActiveTab("details");
+        setExclusionTab("teams");
+        setFailedAvatars({});
+    };
 
     const resetForm = () => {
         setAppName("");
         setClassification("productive");
         setPreventBreakMode(false);
         setDisableIdleCalculation(false);
-        setKeepTrackingLowActivity(true);
         setSelectedTeams([]);
         setSelectedUsers([]);
-        setTeamSearch("");
-        setUserSearch("");
-        setSelectedTeamFilter("all");
-        setActiveTab("details");
-        setExclusionTab("teams");
+        resetModalFilters();
     };
 
     useEffect(() => {
         if (!open) return;
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
+            if (e.key === "Escape" && !saving) {
                 onClose();
             }
         };
@@ -69,7 +80,7 @@ export default function NewAppConfigurationModal({
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
         };
-    }, [open, onClose]);
+    }, [open, saving, onClose]);
 
     useEffect(() => {
         if (!open) return;
@@ -79,41 +90,39 @@ export default function NewAppConfigurationModal({
             return;
         }
 
+        resetModalFilters();
         setAppName(editingApp.appName || "");
         setClassification(editingApp.productivity || "productive");
-
-        setPreventBreakMode(
-            editingApp.preventBreakMode || false
-        );
-
-        setDisableIdleCalculation(
-            editingApp.disableIdleCalculation || false
-        );
-
-        setKeepTrackingLowActivity(
-            editingApp.keepTrackingLowActivity ?? true
-        );
+        setPreventBreakMode(Boolean(editingApp.preventBreakMode));
+        setDisableIdleCalculation(Boolean(editingApp.disableIdleCalculation));
 
         setSelectedTeams(
-            (editingApp.excludedTeams || []).map((team: any) =>
-                typeof team === "string" ? team : team._id
+            Array.from(
+                new Set(
+                    (editingApp.excludedTeams || []).map(getEntityId).filter(Boolean)
+                )
             )
         );
 
         setSelectedUsers(
-            (editingApp.excludedUsers || []).map((user: any) =>
-                typeof user === "string" ? user : user._id
+            Array.from(
+                new Set(
+                    (editingApp.excludedUsers || []).map(getEntityId).filter(Boolean)
+                )
             )
         );
     }, [open, editingApp]);
 
     const fetchTeams = async () => {
         try {
+            setLoadingTeams(true);
             const { data } = await API.get("/teams");
-            setTeams(data);
+            setTeams(Array.isArray(data) ? data : data?.teams || []);
         } catch (error) {
             console.error(error);
             toast.error("Failed to load teams.");
+        } finally {
+            setLoadingTeams(false);
         }
     };
 
@@ -127,18 +136,20 @@ export default function NewAppConfigurationModal({
 
         try {
             setSaving(true);
+            const isProductive = classification === "productive";
             const payload = {
                 appName: appName.trim(),
                 productivity: classification,
-                preventBreakMode,
-                disableIdleCalculation,
+                preventBreakMode: isProductive ? preventBreakMode : false,
+                disableIdleCalculation: isProductive ? disableIdleCalculation : false,
                 excludedTeams: selectedTeams,
                 excludedUsers: selectedUsers,
             };
 
-            if (editingApp) {
+            const editId = getEntityId(editingApp);
+            if (editingApp && editId) {
                 await API.put(
-                    `/app-classifications/${editingApp._id}`,
+                    `/app-classifications/${editId}`,
                     payload
                 );
 
@@ -168,26 +179,31 @@ export default function NewAppConfigurationModal({
     };
 
     const filteredTeams = teams.filter((team) =>
-        team.name.toLowerCase().includes(teamSearch.toLowerCase())
+        (team.name || "").toLowerCase().includes(teamSearch.toLowerCase())
     );
+
+    const selectedFilteredTeamsCount = filteredTeams.filter((team: any) =>
+        selectedTeams.includes(getEntityId(team))
+    ).length;
 
     const allTeamsSelected =
         filteredTeams.length > 0 &&
-        filteredTeams.every((team: any) => selectedTeams.includes(team._id));
+        selectedFilteredTeamsCount === filteredTeams.length;
+
+    const someTeamsSelected =
+        selectedFilteredTeamsCount > 0 && !allTeamsSelected;
 
     const toggleSelectAllTeams = (checked: boolean) => {
         if (checked) {
-            const ids = filteredTeams.map((team: any) => team._id);
+            const ids = filteredTeams.map(getEntityId).filter(Boolean);
 
             setSelectedTeams([
                 ...new Set([...selectedTeams, ...ids]),
             ]);
         } else {
+            const filteredIdSet = new Set(filteredTeams.map(getEntityId).filter(Boolean));
             setSelectedTeams(
-                selectedTeams.filter(
-                    (id) =>
-                        !filteredTeams.some((team: any) => team._id === id)
-                )
+                selectedTeams.filter((id) => !filteredIdSet.has(id))
             );
         }
     };
@@ -231,37 +247,43 @@ export default function NewAppConfigurationModal({
     }, [open, activeTab, exclusionTab]);
 
     const filteredUsers = users.filter((user: any) => {
+        const searchQuery = userSearch.trim().toLowerCase();
         const matchesSearch =
-            user.firstName?.toLowerCase().includes(userSearch.toLowerCase()) ||
-            user.lastName?.toLowerCase().includes(userSearch.toLowerCase()) ||
-            user.email?.toLowerCase().includes(userSearch.toLowerCase());
+            !searchQuery ||
+            user.firstName?.toLowerCase().includes(searchQuery) ||
+            user.lastName?.toLowerCase().includes(searchQuery) ||
+            user.email?.toLowerCase().includes(searchQuery);
 
+        const userTeamId = getEntityId(user.team);
         const matchesTeam =
             selectedTeamFilter === "all" ||
-            user.team?._id === selectedTeamFilter;
+            userTeamId === selectedTeamFilter;
 
         return matchesSearch && matchesTeam;
     });
 
+    const selectedFilteredUsersCount = filteredUsers.filter((user: any) =>
+        selectedUsers.includes(getEntityId(user))
+    ).length;
+
     const allUsersSelected =
         filteredUsers.length > 0 &&
-        filteredUsers.every((user: any) =>
-            selectedUsers.includes(user._id)
-        );
+        selectedFilteredUsersCount === filteredUsers.length;
+
+    const someUsersSelected =
+        selectedFilteredUsersCount > 0 && !allUsersSelected;
 
     const toggleSelectAllUsers = (checked: boolean) => {
         if (checked) {
-            const ids = filteredUsers.map((user: any) => user._id);
+            const ids = filteredUsers.map(getEntityId).filter(Boolean);
 
             setSelectedUsers([
                 ...new Set([...selectedUsers, ...ids]),
             ]);
         } else {
+            const filteredIdSet = new Set(filteredUsers.map(getEntityId).filter(Boolean));
             setSelectedUsers(
-                selectedUsers.filter(
-                    (id) =>
-                        !filteredUsers.some((user: any) => user._id === id)
-                )
+                selectedUsers.filter((id) => !filteredIdSet.has(id))
             );
         }
     };
@@ -271,7 +293,9 @@ export default function NewAppConfigurationModal({
     return (
         <div
             className="fixed inset-0 z-[99999] bg-black/40 backdrop-blur-sm flex items-center justify-center p-6"
-            onClick={onClose}
+            onClick={() => {
+                if (!saving) onClose();
+            }}
         >
             <div
                 className="bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] w-full max-w-4xl h-[91vh] rounded-lg shadow-2xl overflow-hidden"
@@ -280,14 +304,26 @@ export default function NewAppConfigurationModal({
                 <div className="flex flex-col h-full">
 
                     {/* Header */}
-                    <div className="px-6 pt-6 pb-5">
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                            {editingApp ? "Edit App Configuration" : "New App Configuration"}
-                        </h1>
+                    <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-5">
+                        <div>
+                            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+                                {editingApp ? "Edit App Configuration" : "New App Configuration"}
+                            </h1>
 
-                        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                            Define app tracking rules and manage exclusion permissions
-                        </p>
+                            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                Define app tracking rules and manage exclusion permissions
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            aria-label="Close modal"
+                            disabled={saving}
+                            onClick={onClose}
+                            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                            <X className="h-5 w-5" />
+                        </button>
                     </div>
 
                     {/* Body */}
@@ -343,9 +379,9 @@ export default function NewAppConfigurationModal({
                         </div>
 
                         {/* Main Content */}
-                        <div className="flex-1 overflow-y-auto px-10">
+                        <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-2">
 
-                            <div className="w-full max-w-3xl pr-8">
+                            <div className="w-full max-w-3xl">
 
                                 {activeTab === "details" && (
                                     <>
@@ -529,7 +565,7 @@ export default function NewAppConfigurationModal({
                                 )}
 
                                 {activeTab === "exclusions" && (
-                                    <div className="w-full px-2">
+                                    <div className="w-full">
 
                                         <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
                                             Exclusions <span className="font-semibold text-gray-900 dark:text-gray-300">(Optional)</span>
@@ -610,65 +646,85 @@ export default function NewAppConfigurationModal({
                                                     </span>
 
                                                     <span>
-                                                        Total: {teams.length} teams
+                                                        {teamSearch.trim()
+                                                            ? `Showing ${filteredTeams.length} of ${teams.length} teams`
+                                                            : `Total: ${teams.length} teams`}
                                                     </span>
                                                 </div>
 
-                                                <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0F172A]">
+                                                <div className="max-h-80 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0F172A]">
 
                                                     {/* Header */}
-                                                    <div className="flex items-center gap-3 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1E293B] px-5 py-3">
+                                                    <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1E293B] px-5 py-3">
 
                                                         <input
                                                             type="checkbox"
+                                                            aria-label="Select all filtered teams"
+                                                            ref={(el) => {
+                                                                if (el) el.indeterminate = someTeamsSelected;
+                                                            }}
                                                             checked={allTeamsSelected}
                                                             onChange={(e) => toggleSelectAllTeams(e.target.checked)}
-                                                            className="h-3.5 w-3.5 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600"
+                                                            className="h-4 w-4 shrink-0 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600 cursor-pointer"
                                                         />
 
                                                         <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                                                            Select all {filteredTeams.length} on this page
+                                                            Select all {filteredTeams.length} {filteredTeams.length === 1 ? "team" : "teams"}
                                                         </span>
 
                                                     </div>
 
                                                     {/* Team rows */}
-                                                    {filteredTeams.map((team: any) => (
-                                                        <div
-                                                            key={team._id}
-                                                            className="flex items-center gap-3 border-b border-gray-100 dark:border-gray-800 px-5 py-4 last:border-b-0 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors"
-                                                        >
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selectedTeams.includes(team._id)}
-                                                                onChange={(e) => {
-                                                                    if (e.target.checked) {
-                                                                        setSelectedTeams((prev) =>
-                                                                            prev.includes(team._id)
-                                                                                ? prev
-                                                                                : [...prev, team._id]
-                                                                        );
-                                                                    } else {
-                                                                        setSelectedTeams(
-                                                                            selectedTeams.filter((id) => id !== team._id)
-                                                                        );
-                                                                    }
-                                                                }}
-                                                                className="h-3.5 w-3.5 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600"
-                                                            />
-
-                                                            <div className="flex flex-col">
-                                                                <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                                                    {team.name}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-
-                                                    {filteredTeams.length === 0 && (
+                                                    {loadingTeams ? (
+                                                        <SkeletonTableRows rows={4} columns={2} />
+                                                    ) : filteredTeams.length === 0 ? (
                                                         <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
                                                             No teams found.
                                                         </div>
+                                                    ) : (
+                                                        filteredTeams.map((team: any) => {
+                                                            const teamId = getEntityId(team);
+                                                            const isSelected = selectedTeams.includes(teamId);
+                                                            return (
+                                                                <div
+                                                                    key={teamId}
+                                                                    onClick={() => {
+                                                                        setSelectedTeams((prev) =>
+                                                                            prev.includes(teamId)
+                                                                                ? prev.filter((id) => id !== teamId)
+                                                                                : [...prev, teamId]
+                                                                        );
+                                                                    }}
+                                                                    className="flex cursor-pointer items-center gap-3 border-b border-gray-100 dark:border-gray-800 px-5 py-3.5 last:border-b-0 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors"
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={isSelected}
+                                                                        onClick={(e) => e.stopPropagation()}
+                                                                        onChange={(e) => {
+                                                                            if (e.target.checked) {
+                                                                                setSelectedTeams((prev) =>
+                                                                                    prev.includes(teamId)
+                                                                                        ? prev
+                                                                                        : [...prev, teamId]
+                                                                                );
+                                                                            } else {
+                                                                                setSelectedTeams((prev) =>
+                                                                                    prev.filter((id) => id !== teamId)
+                                                                                );
+                                                                            }
+                                                                        }}
+                                                                        className="h-4 w-4 shrink-0 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600 cursor-pointer"
+                                                                    />
+
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-white">
+                                                                            {team.name}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })
                                                     )}
 
                                                 </div>
@@ -720,11 +776,14 @@ export default function NewAppConfigurationModal({
                                                         >
                                                             <option value="all">All Teams</option>
 
-                                                            {teams.map((team: any) => (
-                                                                <option key={team._id} value={team._id}>
-                                                                    {team.name}
-                                                                </option>
-                                                            ))}
+                                                            {teams.map((team: any) => {
+                                                                const teamId = getEntityId(team);
+                                                                return (
+                                                                    <option key={teamId} value={teamId}>
+                                                                        {team.name}
+                                                                    </option>
+                                                                );
+                                                            })}
                                                         </select>
 
 
@@ -739,29 +798,35 @@ export default function NewAppConfigurationModal({
                                                     </span>
 
                                                     <span>
-                                                        Total: {filteredUsers.length} users
+                                                        {filteredUsers.length !== users.length
+                                                            ? `Showing ${filteredUsers.length} of ${users.length} users`
+                                                            : `Total: ${users.length} users`}
                                                     </span>
                                                 </div>
-                                                <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0F172A]">
+                                                <div className="max-h-80 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0F172A]">
 
 
                                                     {/* Header */}
-                                                    <div className="flex items-center border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1E293B] px-5 py-3">
+                                                    <div className="sticky top-0 z-10 grid grid-cols-[44px_minmax(0,1fr)_180px] items-center gap-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1E293B] px-5 py-3">
 
-                                                        <div className="w-12">
+                                                        <div className="flex items-center justify-center shrink-0">
                                                             <input
                                                                 type="checkbox"
+                                                                aria-label="Select all filtered users"
+                                                                ref={(el) => {
+                                                                    if (el) el.indeterminate = someUsersSelected;
+                                                                }}
                                                                 checked={allUsersSelected}
                                                                 onChange={(e) => toggleSelectAllUsers(e.target.checked)}
-                                                                className="h-4 w-4 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600"
+                                                                className="h-4 w-4 shrink-0 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600 cursor-pointer"
                                                             />
                                                         </div>
 
-                                                        <div className="flex-1 text-sm font-semibold text-gray-700 dark:text-gray-200">
+                                                        <div className="min-w-0 text-sm font-semibold text-gray-700 dark:text-gray-200">
                                                             User
                                                         </div>
 
-                                                        <div className="w-56 text-sm font-semibold text-gray-700 dark:text-gray-200">
+                                                        <div className="min-w-0 text-sm font-semibold text-gray-700 dark:text-gray-200">
                                                             Team
                                                         </div>
 
@@ -775,69 +840,80 @@ export default function NewAppConfigurationModal({
                                                             No users found.
                                                         </div>
                                                     ) : (
-                                                        filteredUsers.map((user: any) => (
-                                                            <div
-                                                                key={user._id}
-                                                                onClick={() => {
-                                                                    setSelectedUsers((prev) =>
-                                                                        prev.includes(user._id)
-                                                                            ? prev.filter((id) => id !== user._id)
-                                                                            : [...prev, user._id]
-                                                                    );
-                                                                }}
-                                                                className="flex cursor-pointer items-center border-b border-gray-100 dark:border-gray-800 px-5 py-4 transition hover:bg-gray-50 dark:hover:bg-slate-800/50 last:border-b-0"
-                                                            >
-                                                                <div className="w-12">
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        checked={selectedUsers.includes(user._id)}
-                                                                        onClick={(e) => e.stopPropagation()}
-                                                                        onChange={(e) => {
-                                                                            if (e.target.checked) {
-                                                                                setSelectedUsers((prev) =>
-                                                                                    prev.includes(user._id)
-                                                                                        ? prev
-                                                                                        : [...prev, user._id]
-                                                                                );
-                                                                            } else {
-                                                                                setSelectedUsers((prev) =>
-                                                                                    prev.filter((id) => id !== user._id)
-                                                                                );
-                                                                            }
-                                                                        }}
-                                                                        className="h-4 w-4 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600"
-                                                                    />
-                                                                </div>
-
-                                                                <div className="flex flex-1 items-center gap-3">
-                                                                    {user.avatar ? (
-                                                                        <img
-                                                                            src={user.avatar}
-                                                                            alt={user.firstName}
-                                                                            className="h-10 w-10 rounded-full object-cover"
+                                                        filteredUsers.map((user: any) => {
+                                                            const userId = getEntityId(user);
+                                                            const isSelected = selectedUsers.includes(userId);
+                                                            const showAvatar = Boolean(user.avatar) && !failedAvatars[userId];
+                                                            return (
+                                                                <div
+                                                                    key={userId}
+                                                                    onClick={() => {
+                                                                        setSelectedUsers((prev) =>
+                                                                            prev.includes(userId)
+                                                                                ? prev.filter((id) => id !== userId)
+                                                                                : [...prev, userId]
+                                                                        );
+                                                                    }}
+                                                                    className="grid cursor-pointer grid-cols-[44px_minmax(0,1fr)_180px] items-center gap-4 border-b border-gray-100 dark:border-gray-800 px-5 py-3.5 transition hover:bg-gray-50 dark:hover:bg-slate-800/50 last:border-b-0"
+                                                                >
+                                                                    <div className="flex items-center justify-center shrink-0">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={isSelected}
+                                                                            onClick={(e) => e.stopPropagation()}
+                                                                            onChange={(e) => {
+                                                                                if (e.target.checked) {
+                                                                                    setSelectedUsers((prev) =>
+                                                                                        prev.includes(userId)
+                                                                                            ? prev
+                                                                                            : [...prev, userId]
+                                                                                    );
+                                                                                } else {
+                                                                                    setSelectedUsers((prev) =>
+                                                                                        prev.filter((id) => id !== userId)
+                                                                                    );
+                                                                                }
+                                                                            }}
+                                                                            className="h-4 w-4 shrink-0 rounded border-gray-300 dark:border-gray-600 dark:bg-slate-800 accent-indigo-600 cursor-pointer"
                                                                         />
-                                                                    ) : (
-                                                                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-950/60 font-semibold text-blue-700 dark:text-blue-300">
-                                                                            {`${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`}
-                                                                        </div>
-                                                                    )}
-                                                                    <div>
-                                                                        <p className="font-medium text-gray-900 dark:text-white">
-                                                                            {user.firstName} {user.lastName}
-                                                                        </p>
-
-                                                                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                                                                            {user.email}
-                                                                        </p>
                                                                     </div>
 
-                                                                </div>
+                                                                    <div className="flex min-w-0 items-center gap-3">
+                                                                        {showAvatar ? (
+                                                                            <img
+                                                                                src={user.avatar}
+                                                                                alt={`${user.firstName || ""} ${user.lastName || ""}`.trim() || "User avatar"}
+                                                                                onError={() =>
+                                                                                    setFailedAvatars((prev) => ({
+                                                                                        ...prev,
+                                                                                        [userId]: true,
+                                                                                    }))
+                                                                                }
+                                                                                className="h-10 w-10 shrink-0 rounded-full object-cover"
+                                                                            />
+                                                                        ) : (
+                                                                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-950/60 text-sm font-semibold text-blue-700 dark:text-blue-300">
+                                                                                {`${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}` || "?"}
+                                                                            </div>
+                                                                        )}
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <p className="truncate font-medium text-gray-900 dark:text-white">
+                                                                                {user.firstName} {user.lastName}
+                                                                            </p>
 
-                                                                <div className="w-56 text-sm text-gray-600 dark:text-gray-400">
-                                                                    {user.team?.name || "-"}
+                                                                            <p className="truncate text-sm text-gray-500 dark:text-gray-400">
+                                                                                {user.email}
+                                                                            </p>
+                                                                        </div>
+
+                                                                    </div>
+
+                                                                    <div className="min-w-0 truncate text-sm text-gray-600 dark:text-gray-400">
+                                                                        {user.team?.name || "-"}
+                                                                    </div>
                                                                 </div>
-                                                            </div>
-                                                        ))
+                                                            );
+                                                        })
                                                     )}
                                                 </div>
                                             </>
@@ -852,15 +928,20 @@ export default function NewAppConfigurationModal({
                     </div>
 
                     {/* Footer */}
-                    <div className="border-t border-gray-200 dark:border-gray-800 px-8 py-5 flex justify-end bg-white dark:bg-[#0F172A]">
+                    <div className="border-t border-gray-200 dark:border-gray-800 px-8 py-5 flex items-center justify-end gap-3 bg-white dark:bg-[#0F172A]">
+                        <button
+                            type="button"
+                            disabled={saving}
+                            onClick={onClose}
+                            className="rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-2.5 text-sm font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                            Cancel
+                        </button>
                         <button
                             type="button"
                             onClick={handleCreate}
                             disabled={!appName.trim() || saving}
-                            className={`flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-medium transition-all ${appName.trim() && !saving
-                                ? "bg-indigo-600 text-white hover:bg-indigo-700"
-                                : "bg-indigo-200 text-white cursor-not-allowed"
-                                }`}
+                            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:bg-indigo-400/60 dark:disabled:bg-indigo-500/30 disabled:text-white/75 disabled:cursor-not-allowed transition-all cursor-pointer"
                         >
                             <Check className="w-4 h-4" />
                             {saving

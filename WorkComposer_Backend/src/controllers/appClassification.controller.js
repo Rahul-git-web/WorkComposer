@@ -281,12 +281,28 @@ export const updateAppClassification = async (req, res) => {
       });
     }
 
-    if (appName) {
-      classification.appName = appName.trim();
+    if (appName !== undefined) {
+      if (typeof appName !== "string" || !appName.trim()) {
+        return res.status(400).json({
+          message: "Application name is required",
+        });
+      }
+      classification.appName = appName.trim().toLowerCase();
     }
 
-    if (productivity) {
-      classification.productivity = productivity;
+    if (productivity !== undefined) {
+      if (typeof productivity !== "string") {
+        return res.status(400).json({
+          message: "Invalid productivity level",
+        });
+      }
+      const normalizedProd = productivity.trim().toLowerCase();
+      if (!VALID_PRODUCTIVITY_LEVELS.has(normalizedProd)) {
+        return res.status(400).json({
+          message: `Invalid productivity level: ${productivity}`,
+        });
+      }
+      classification.productivity = normalizedProd;
     }
 
     if (preventBreakMode !== undefined) {
@@ -316,6 +332,15 @@ export const updateAppClassification = async (req, res) => {
 
     res.json(classification);
   } catch (err) {
+    if (isDuplicateAppClassificationError(err)) {
+      const conflictName =
+        typeof req.body?.appName === "string" && req.body.appName.trim()
+          ? req.body.appName.trim()
+          : "This application";
+      return res.status(409).json({
+        message: `${conflictName} already has a configuration.`,
+      });
+    }
     return sendErrorResponse(res, err, "Failed to update app classification", 500);
   }
 };
