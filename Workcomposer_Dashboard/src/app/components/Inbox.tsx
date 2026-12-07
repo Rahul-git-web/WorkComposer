@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import API from "@/api";
-import { User, Check, Clock3, CircleCheck, Waypoints } from 'lucide-react';
+import { User, Clock3, CircleCheck, Waypoints, Inbox as InboxIcon } from 'lucide-react';
 import { ChevronsUpDown } from 'lucide-react';
 import { HiOutlineFilter } from "react-icons/hi";
 import { PiPencilSimpleLineBold } from "react-icons/pi";
@@ -10,6 +10,7 @@ import { LuMessageSquareText } from "react-icons/lu";
 import { IoDocumentTextOutline } from "react-icons/io5";
 import { TbCircleX } from "react-icons/tb";
 import RejectRequestModal from "@/app/components/RejectRequestModal";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 import { useDashboard } from "@/context/DashboardContext";
 import { getAvatarUrl } from "@/utils/avatar";
 import toast from "react-hot-toast";
@@ -18,28 +19,101 @@ type Props = {
     desktop?: boolean;
 };
 
+const getEntityId = (item: any): string => {
+    if (!item) return "";
+    if (typeof item === "string") return item;
+    return String(item._id ?? item.id ?? "");
+};
+
+const getUserInitials = (firstName = "", lastName = "", email = "") => {
+    const first = String(firstName || "").trim().charAt(0);
+    const second = String(lastName || "").trim().charAt(0);
+    if (first || second) {
+        return `${first}${second}`.toUpperCase();
+    }
+    const emailChar = String(email || "").trim().charAt(0);
+    return emailChar ? emailChar.toUpperCase() : "?";
+};
+
+type UserAvatarProps = {
+    user: any;
+    sizeClass?: string | undefined;
+    badgeClassName?: string | undefined;
+    imgClassName?: string | undefined;
+    failed?: boolean | undefined;
+    onImageError?: (() => void) | undefined;
+};
+
+const UserAvatar = ({
+    user,
+    sizeClass = "h-7 w-7 text-xs",
+    badgeClassName = "",
+    imgClassName = "",
+    failed = false,
+    onImageError,
+}: UserAvatarProps) => {
+    const resolvedUrl = getAvatarUrl(user?.avatar);
+    const fullName =
+        `${user?.firstName || ""} ${user?.lastName || ""}`.trim() ||
+        user?.email ||
+        "User";
+    const initials = getUserInitials(user?.firstName, user?.lastName, user?.email);
+
+    if (resolvedUrl && !failed) {
+        return (
+            <img
+                src={resolvedUrl}
+                alt={fullName}
+                onError={onImageError}
+                className={`${sizeClass} shrink-0 rounded-full object-cover ${imgClassName}`.trim()}
+            />
+        );
+    }
+
+    return (
+        <div
+            aria-label={fullName}
+            className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 ${badgeClassName}`.trim()}
+        >
+            {initials}
+        </div>
+    );
+};
+
+const getStatusBadgeClasses = (status?: string) => {
+    const normalized = String(status || "").toLowerCase();
+    if (normalized === "approved") {
+        return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
+    }
+    if (normalized === "rejected") {
+        return "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
+    }
+    return "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300";
+};
+
 const Inbox = ({
     desktop = false,
 }: Props) => {
 
     const [requests, setRequests] = useState([]);
+    const [loadingRequests, setLoadingRequests] = useState(true);
     const [showRejectModal, setShowRejectModal] = useState(false);
     const [selectedRequest, setSelectedRequest] = useState<any>(null);
-    const [search, setSearch] = useState("");
     const [users, setUsers] = useState<any[]>([]);
     const [requestStatus, setRequestStatus] = useState("pending");
     const [selectedUser, setSelectedUser] = useState<any>(null);
     const [showUsers, setShowUsers] = useState(false);
     const [searchUser, setSearchUser] = useState("");
     const [selectedRequests, setSelectedRequests] = useState<string[]>([]);
+    const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
 
     const userDropdownRef = useRef<HTMLDivElement>(null);
 
     const { user } = useDashboard();
 
-    const getUserInitials = (firstName = "", lastName = "") => {
-        return `${firstName?.charAt(0) || ""}${lastName?.charAt(0) || ""}`
-            .toUpperCase();
+    const markAvatarFailed = (avatarKey: string) => {
+        if (!avatarKey) return;
+        setFailedAvatars((prev) => (prev[avatarKey] ? prev : { ...prev, [avatarKey]: true }));
     };
 
     const canApprove =
@@ -49,16 +123,26 @@ const Inbox = ({
 
     const fetchRequests = async () => {
         try {
+            setLoadingRequests(true);
             const { data } = await API.get("/manual-time-requests", {
                 params: {
                     status: requestStatus,
                 }
             });
 
-            setRequests(data);
+            setRequests(Array.isArray(data) ? data : []);
         } catch (err) {
             console.error(err);
+        } finally {
+            setLoadingRequests(false);
         }
+    };
+
+    const handleStatusChange = (nextStatus: string) => {
+        if (nextStatus === requestStatus) return;
+        setLoadingRequests(true);
+        setSelectedRequests([]);
+        setRequestStatus(nextStatus);
     };
 
     const approveRequest = async (id: string) => {
@@ -80,27 +164,14 @@ const Inbox = ({
         }
     };
 
-
-
     const filteredRequests = requests.filter((request: any) => {
-
         if (
             selectedUser &&
-            request.requestedBy._id !== selectedUser._id
+            getEntityId(request?.requestedBy) !== getEntityId(selectedUser)
         ) {
             return false;
         }
-
-        const name =
-            `${request.requestedBy.firstName} ${request.requestedBy.lastName}`.toLowerCase();
-
-        const team =
-            request.requestedBy.team?.name?.toLowerCase() || "";
-
-        return (
-            name.includes(search.toLowerCase()) ||
-            team.includes(search.toLowerCase())
-        );
+        return true;
     });
 
     useEffect(() => {
@@ -111,9 +182,12 @@ const Inbox = ({
             },
         })
             .then(({ data }) => {
-                if (mounted) setRequests(data);
+                if (mounted) setRequests(Array.isArray(data) ? data : []);
             })
-            .catch((err) => console.error(err));
+            .catch((err) => console.error(err))
+            .finally(() => {
+                if (mounted) setLoadingRequests(false);
+            });
 
         return () => {
             mounted = false;
@@ -124,7 +198,9 @@ const Inbox = ({
         let mounted = true;
         API.get("/users")
             .then(({ data }) => {
-                if (mounted) setUsers(data);
+                if (mounted) {
+                    setUsers(Array.isArray(data) ? data : data?.users || data?.data || []);
+                }
             })
             .catch((err) => console.error(err));
 
@@ -133,11 +209,20 @@ const Inbox = ({
         };
     }, []);
 
-    const filteredUsers = users.filter((user: any) => {
-        const name =
-            `${user.firstName} ${user.lastName}`.toLowerCase();
+    const filteredUsers = users.filter((u: any) => {
+        const query = searchUser.trim().toLowerCase();
+        if (!query) return true;
+        const firstName = String(u?.firstName || "").toLowerCase();
+        const lastName = String(u?.lastName || "").toLowerCase();
+        const fullName = `${firstName} ${lastName}`.trim();
+        const email = String(u?.email || "").toLowerCase();
 
-        return name.includes(searchUser.toLowerCase());
+        return (
+            firstName.includes(query) ||
+            lastName.includes(query) ||
+            fullName.includes(query) ||
+            email.includes(query)
+        );
     });
 
     useEffect(() => {
@@ -205,8 +290,8 @@ const Inbox = ({
                     <div className='px-4 sm:px-6 lg:px-8'>
 
 
-                        <div className="bg-white dark:bg-[#0F172A] shadow-xl rounded-2xl overflow-hidden border border-gray-200 dark:border-[#22324D]">
-                            <div className="px-6 py-4 bg-gray-50 dark:bg-[#162742] border-b border-gray-200 dark:border-[#22324D]">
+                        <div className="bg-white dark:bg-[#0F172A] shadow-xl rounded-2xl border border-gray-200 dark:border-[#22324D]">
+                            <div className="px-6 py-4 bg-gray-50 dark:bg-[#162742] rounded-t-2xl border-b border-gray-200 dark:border-[#22324D]">
                                 <div className='mb-4'>
                                     <h2 className='text-base font-bold text-gray-900 dark:text-white mb-1'>Filter & Search</h2>
                                     <p className='text-xs text-gray-500 dark:text-gray-400'>Refine your view to find specific requests</p>
@@ -214,7 +299,10 @@ const Inbox = ({
                                 <div className='flex flex-col lg:flex-row gap-4'>
                                     <div className='w-full lg:w-1/3'>
                                         <div>
-                                            <label htmlFor="" className='block text-sm font-medium text-gray-500 dark:text-gray-400 mb-1 flex items-center'>
+                                            <label
+                                                htmlFor="inbox-user-search"
+                                                className='block text-sm font-medium text-gray-500 dark:text-gray-400 mb-1 flex items-center'
+                                            >
                                                 <User className='h-4 w-4 mr-1 text-indigo-600 dark:text-indigo-400' />
                                                 Search User
                                             </label>
@@ -223,6 +311,7 @@ const Inbox = ({
                                                 className="relative"
                                             >
                                                 <input
+                                                    id="inbox-user-search"
                                                     value={searchUser}
                                                     onFocus={() => {
                                                         if (!showUsers) {
@@ -231,9 +320,16 @@ const Inbox = ({
                                                     }}
                                                     onChange={(e) => {
                                                         setSearchUser(e.target.value);
+                                                        setSelectedUser(null);
                                                         setShowUsers(true);
                                                     }}
-                                                    aria-expanded="true"
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Escape") {
+                                                            setShowUsers(false);
+                                                        }
+                                                    }}
+                                                    aria-expanded={showUsers}
+                                                    aria-controls="inbox-user-listbox"
                                                     aria-autocomplete="list"
                                                     type="text"
                                                     role="combobox"
@@ -241,21 +337,25 @@ const Inbox = ({
                                                     placeholder="All Users or Type a Name..."
                                                 />
                                                 <div className='pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3'>
-                                                    <User className='h-4 w-4 text-indigo-600' />
+                                                    <User className='h-4 w-4 text-indigo-600 dark:text-indigo-400' />
                                                 </div>
                                                 <button
                                                     type="button"
+                                                    aria-label="Toggle user list"
                                                     onClick={() => setShowUsers((prev) => !prev)}
-                                                    className="absolute inset-y-0 right-0 flex items-center pr-3"
+                                                    className="absolute inset-y-0 right-0 flex items-center pr-3 cursor-pointer"
                                                 >
-                                                    <ChevronsUpDown className="h-4 w-4 text-gray-500 hover:text-indigo-600 transition-colors duration-200" />
+                                                    <ChevronsUpDown className="h-4 w-4 text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 transition-colors duration-200" />
                                                 </button>
                                                 {showUsers && (
                                                     <ul
+                                                        id="inbox-user-listbox"
                                                         role="listbox"
-                                                        className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-lg bg-white dark:bg-[#1E293B] py-1 text-sm shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white"
+                                                        className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-lg bg-white dark:bg-[#1E293B] py-1 text-sm shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white"
                                                     >
                                                         <li
+                                                            role="option"
+                                                            aria-selected={selectedUser === null}
                                                             onClick={() => {
                                                                 setSelectedUser(null);
                                                                 setSearchUser("");
@@ -264,8 +364,8 @@ const Inbox = ({
                                                             className="cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700"
                                                         >
                                                             <div className="flex items-center">
-                                                                <div className="h-7 w-7 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
-                                                                    <User className="h-3 w-3 text-gray-500 dark:text-gray-400" />
+                                                                <div className="h-7 w-7 shrink-0 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                                                                    <User className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
                                                                 </div>
 
                                                                 <span className="ml-2 font-semibold text-gray-900 dark:text-white">
@@ -274,30 +374,50 @@ const Inbox = ({
                                                             </div>
                                                         </li>
 
-                                                        {filteredUsers.map((user: any) => (
+                                                        {filteredUsers.length === 0 ? (
                                                             <li
-                                                                key={user._id}
-                                                                onClick={() => {
-                                                                    setSelectedUser(user);
-                                                                    setSearchUser(
-                                                                        `${user.firstName} ${user.lastName}`
-                                                                    );
-                                                                    setShowUsers(false);
-                                                                }}
-                                                                className="cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                                                role="presentation"
+                                                                className="py-3 px-4 text-center text-xs text-gray-500 dark:text-slate-400"
                                                             >
-                                                                <div className="flex items-center">
-                                                                    <img
-                                                                        src={user.avatar}
-                                                                        className="h-7 w-7 rounded-full object-cover"
-                                                                    />
-
-                                                                    <span className="ml-2 font-medium text-gray-900 dark:text-white">
-                                                                        {user.firstName} {user.lastName}
-                                                                    </span>
-                                                                </div>
+                                                                No users found
                                                             </li>
-                                                        ))}
+                                                        ) : (
+                                                            filteredUsers.map((u: any) => {
+                                                                const uId = getEntityId(u);
+                                                                const avatarKey = `${uId}:${u?.avatar || ""}`;
+                                                                const isSelected = getEntityId(selectedUser) === uId;
+                                                                const fullName = `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || u?.email || "Unnamed User";
+                                                                return (
+                                                                    <li
+                                                                        key={uId}
+                                                                        role="option"
+                                                                        aria-selected={isSelected}
+                                                                        onClick={() => {
+                                                                            setSelectedUser(u);
+                                                                            setSearchUser(fullName);
+                                                                            setShowUsers(false);
+                                                                        }}
+                                                                        className={`cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700 ${isSelected ? "bg-indigo-50 dark:bg-indigo-950/40" : ""
+                                                                            }`}
+                                                                    >
+                                                                        <div className="flex min-w-0 items-center">
+                                                                            <UserAvatar
+                                                                                user={u}
+                                                                                sizeClass="h-7 w-7 text-xs"
+                                                                                failed={Boolean(failedAvatars[avatarKey])}
+                                                                                onImageError={() => markAvatarFailed(avatarKey)}
+                                                                            />
+
+                                                                            <div className="ml-2.5 min-w-0 flex-1">
+                                                                                <span className="block truncate font-medium text-gray-900 dark:text-white">
+                                                                                    {fullName}
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+                                                                    </li>
+                                                                );
+                                                            })
+                                                        )}
                                                     </ul>
                                                 )}
                                             </div>
@@ -305,14 +425,15 @@ const Inbox = ({
                                     </div>
 
                                     <div className='w-full lg:w-1/3'>
-                                        <label htmlFor="" className='block text-sm font-medium text-gray-500 dark:text-gray-400 mb-1 flex items-center'>
+                                        <span className='block text-sm font-medium text-gray-500 dark:text-gray-400 mb-1 flex items-center'>
                                             <HiOutlineFilter className='h-4 w-4 mr-1 text-indigo-600 dark:text-indigo-400' />
                                             Status Filter
-                                        </label>
+                                        </span>
                                         <div className='flex space-x-2'>
                                             <button
-                                                onClick={() => setRequestStatus("pending")}
-                                                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${requestStatus === "pending"
+                                                type="button"
+                                                onClick={() => handleStatusChange("pending")}
+                                                className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-medium transition ${requestStatus === "pending"
                                                     ? "bg-indigo-600 text-white border border-indigo-600"
                                                     : "bg-white dark:bg-[#1E293B] text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-700 hover:border-indigo-500"
                                                     }`}
@@ -320,8 +441,9 @@ const Inbox = ({
                                                 Pending
                                             </button>
                                             <button
-                                                onClick={() => setRequestStatus("all")}
-                                                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${requestStatus === "all"
+                                                type="button"
+                                                onClick={() => handleStatusChange("all")}
+                                                className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-medium transition ${requestStatus === "all"
                                                     ? "bg-indigo-600 text-white border border-indigo-600"
                                                     : "bg-white dark:bg-[#1E293B] text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-700 hover:border-indigo-500"
                                                     }`}
@@ -348,6 +470,7 @@ const Inbox = ({
 
                                             <div className="flex flex-wrap gap-2">
                                                 <button
+                                                    type="button"
                                                     onClick={approveSelected}
                                                     className="inline-flex cursor-pointer items-center px-4 py-2 border border-green-600 text-sm font-medium rounded-lg shadow-sm text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40 hover:bg-green-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-green-500 transition"
                                                 >
@@ -355,6 +478,7 @@ const Inbox = ({
                                                     Approve Selected
                                                 </button>
                                                 <button
+                                                    type="button"
                                                     onClick={() => setShowRejectModal(true)}
                                                     className="inline-flex cursor-pointer items-center px-4 py-2 border border-red-500 text-sm font-medium rounded-lg shadow-sm text-red-600 dark:text-red-300 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-red-500 transition"
                                                 >
@@ -366,7 +490,7 @@ const Inbox = ({
                                     </div>
                                 )}
 
-                                <div className='overflow-x-auto min-h-[400px] bg-white dark:bg-[#0F172A] mt-4'>
+                                <div className='overflow-x-auto min-h-[400px] bg-white dark:bg-[#0F172A] mt-4 rounded-xl border border-gray-200 dark:border-[#22324D]'>
                                     <table className='min-w-full'>
                                         <thead className='bg-gray-100 dark:bg-[#162742] border-b border-gray-200 dark:border-[#22324D]'>
                                             <tr>
@@ -376,6 +500,7 @@ const Inbox = ({
                                                         <div className="group grid size-4 grid-cols-1">
                                                             <input
                                                                 type="checkbox"
+                                                                aria-label="Select all requests"
                                                                 checked={
                                                                     filteredRequests.length > 0 &&
                                                                     selectedRequests.length === filteredRequests.length
@@ -389,7 +514,7 @@ const Inbox = ({
                                                                         setSelectedRequests([]);
                                                                     }
                                                                 }}
-                                                                className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 bg-white checked:border-indigo-600 checked:bg-indigo-600"
+                                                                className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600 cursor-pointer"
                                                             />
                                                             <svg
                                                                 className="pointer-events-none col-start-1 row-start-1 size-3 self-center justify-self-center stroke-white"
@@ -407,44 +532,44 @@ const Inbox = ({
                                                         </div>
                                                     </th>
                                                 )}
-                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider'>
+                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider'>
                                                     <div className='flex items-center space-x-1'>
-                                                        <User className='h-3 w-3 text-indigo-600' />
+                                                        <User className='h-3 w-3 text-indigo-600 dark:text-indigo-400' />
                                                         <span>Team Member</span>
                                                     </div>
                                                 </th>
 
-                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider'>
+                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider'>
                                                     <div className='flex items-center space-x-1'>
-                                                        <Clock3 className='h-3 w-3 text-indigo-600' />
+                                                        <Clock3 className='h-3 w-3 text-indigo-600 dark:text-indigo-400' />
                                                         <span>Duration</span>
                                                     </div>
                                                 </th>
 
-                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider'>
+                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider'>
                                                     <div className='flex items-center space-x-1'>
-                                                        <PiPencilSimpleLineBold className='h-3 w-3 text-indigo-600' />
+                                                        <PiPencilSimpleLineBold className='h-3 w-3 text-indigo-600 dark:text-indigo-400' />
                                                         <span>Category</span>
                                                     </div>
                                                 </th>
 
-                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider hidden lg:table-cell'>
+                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider hidden lg:table-cell'>
                                                     <div className='flex items-center space-x-1'>
-                                                        <LuMessageSquareText className='h-3 w-3 text-indigo-600' />
+                                                        <LuMessageSquareText className='h-3 w-3 text-indigo-600 dark:text-indigo-400' />
                                                         <span>Description</span>
                                                     </div>
                                                 </th>
 
-                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider hidden lg:table-cell'>
+                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider hidden lg:table-cell'>
                                                     <div className='flex items-center space-x-1'>
-                                                        <IoDocumentTextOutline className='h-3 w-3 text-indigo-600' />
+                                                        <IoDocumentTextOutline className='h-3 w-3 text-indigo-600 dark:text-indigo-400' />
                                                         <span>Manager Comments</span>
                                                     </div>
                                                 </th>
 
-                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider'>
+                                                <th scope='col' className='px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider'>
                                                     <div className='flex items-center space-x-1'>
-                                                        <CircleCheck className='h-3 w-3 text-indigo-600' />
+                                                        <CircleCheck className='h-3 w-3 text-indigo-600 dark:text-indigo-400' />
                                                         <span>Status</span>
                                                     </div>
                                                 </th>
@@ -452,10 +577,10 @@ const Inbox = ({
                                                 {canApprove && (
                                                     <th
                                                         scope="col"
-                                                        className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"
+                                                        className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-300 uppercase tracking-wider"
                                                     >
                                                         <div className="flex items-center space-x-1">
-                                                            <Waypoints className="h-3 w-3 text-indigo-600" />
+                                                            <Waypoints className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
                                                             <span>Actions</span>
                                                         </div>
                                                     </th>
@@ -464,151 +589,177 @@ const Inbox = ({
                                         </thead>
 
                                         <tbody className="bg-white dark:bg-[#0F172A] divide-y divide-gray-200 dark:divide-[#22324D]">
-                                            {filteredRequests.map((request: any) => (
-                                                <tr
-                                                    key={request._id}
-                                                    className="group hover:bg-gray-50 dark:hover:bg-[#1E293B] transition-colors duration-200"
-                                                >
-                                                    {canApprove && (
-                                                        <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
-                                                            <div className='group grid size-4 grid-cols-1'>
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={selectedRequests.includes(request._id)}
-                                                                    onChange={(e) => {
-                                                                        if (e.target.checked) {
-                                                                            setSelectedRequests(prev => [...prev, request._id]);
-                                                                        } else {
-                                                                            setSelectedRequests(prev =>
-                                                                                prev.filter(id => id !== request._id)
-                                                                            );
-                                                                        }
-                                                                    }}
-                                                                    className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600"
-                                                                />
-                                                                <svg
-                                                                    className="pointer-events-none col-start-1 row-start-1 size-3 self-center justify-self-center stroke-white"
-                                                                    viewBox="0 0 14 14"
-                                                                    fill="none"
-                                                                >
-                                                                    <path
-                                                                        className="opacity-0 group-has-checked:opacity-100"
-                                                                        d="M3 8L6 11L11 3.5"
-                                                                        strokeWidth={2}
-                                                                        strokeLinecap="round"
-                                                                        strokeLinejoin="round"
-                                                                    />
-                                                                </svg>
+                                            {loadingRequests ? (
+                                                <tr>
+                                                    <td colSpan={canApprove ? 8 : 6} className="p-0">
+                                                        <SkeletonTableRows rows={5} columns={canApprove ? 6 : 5} />
+                                                    </td>
+                                                </tr>
+                                            ) : filteredRequests.length === 0 ? (
+                                                <tr>
+                                                    <td
+                                                        colSpan={canApprove ? 8 : 6}
+                                                        className="px-6 py-16 text-center"
+                                                    >
+                                                        <div className="flex flex-col items-center justify-center">
+                                                            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                                                                <InboxIcon className="h-5 w-5" />
                                                             </div>
-                                                        </td>
-                                                    )}
+                                                            <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                                                                No manual time requests found
+                                                            </p>
+                                                            <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                                                                {selectedUser
+                                                                    ? "Try clearing the user filter or switching status."
+                                                                    : requestStatus === "pending"
+                                                                        ? "There are no pending manual time requests right now."
+                                                                        : "Requests submitted by team members will appear here."}
+                                                            </p>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                filteredRequests.map((request: any) => {
+                                                    const requester = request?.requestedBy || {};
+                                                    const requesterAvatarKey = `${getEntityId(requester)}:${requester?.avatar || ""}`;
+                                                    return (
+                                                        <tr
+                                                            key={request._id}
+                                                            className="group hover:bg-gray-50 dark:hover:bg-[#1E293B] transition-colors duration-200"
+                                                        >
+                                                            {canApprove && (
+                                                                <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
+                                                                    <div className='group grid size-4 grid-cols-1'>
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            aria-label="Select request"
+                                                                            checked={selectedRequests.includes(request._id)}
+                                                                            onChange={(e) => {
+                                                                                if (e.target.checked) {
+                                                                                    setSelectedRequests(prev => [...prev, request._id]);
+                                                                                } else {
+                                                                                    setSelectedRequests(prev =>
+                                                                                        prev.filter(id => id !== request._id)
+                                                                                    );
+                                                                                }
+                                                                            }}
+                                                                            className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600 cursor-pointer"
+                                                                        />
+                                                                        <svg
+                                                                            className="pointer-events-none col-start-1 row-start-1 size-3 self-center justify-self-center stroke-white"
+                                                                            viewBox="0 0 14 14"
+                                                                            fill="none"
+                                                                        >
+                                                                            <path
+                                                                                className="opacity-0 group-has-checked:opacity-100"
+                                                                                d="M3 8L6 11L11 3.5"
+                                                                                strokeWidth={2}
+                                                                                strokeLinecap="round"
+                                                                                strokeLinejoin="round"
+                                                                            />
+                                                                        </svg>
+                                                                    </div>
+                                                                </td>
+                                                            )}
 
-                                                    <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
-                                                        <div className='flex items-center'>
-                                                            <span className='flex h-full'>
-                                                                {request.requestedBy.avatar ? (
-                                                                    <img
-                                                                        src={getAvatarUrl(request.requestedBy.avatar) || ""}
-                                                                        alt=""
-                                                                        className="flex-shrink-0 relative w-10 h-10 cursor-pointer rounded-full object-cover shadow-sm ring-1 ring-gray-300 dark:ring-gray-700 group-hover:ring-indigo-500 transition-all duration-200"
-                                                                        onError={(e) => {
-                                                                            e.currentTarget.style.display = "none";
-                                                                            e.currentTarget.nextElementSibling?.classList.remove("hidden");
-                                                                        }}
+                                                            <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
+                                                                <div className='flex items-center'>
+                                                                    <UserAvatar
+                                                                        user={requester}
+                                                                        sizeClass="h-10 w-10 text-sm"
+                                                                        imgClassName="shadow-sm ring-1 ring-gray-300 dark:ring-gray-700 group-hover:ring-indigo-500 transition-all duration-200"
+                                                                        badgeClassName="shadow-sm ring-1 ring-gray-300 dark:ring-gray-700"
+                                                                        failed={Boolean(failedAvatars[requesterAvatarKey])}
+                                                                        onImageError={() => markAvatarFailed(requesterAvatarKey)}
                                                                     />
-                                                                ) : null}
+                                                                    <div className='ml-3 text-sm font-semibold text-gray-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors duration-200'>
+                                                                        <div>{requester.firstName} {requester.lastName}</div>
+                                                                        <div className='text-xs font-normal text-gray-500 dark:text-gray-400'>{requester.team?.name || "No Team"}</div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
 
-                                                                <div className="hidden flex-shrink-0 w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 items-center justify-center font-semibold text-sm shadow-sm ring-1 ring-gray-300 dark:ring-gray-700">
-                                                                    {getUserInitials(
-                                                                        request.requestedBy.firstName,
-                                                                        request.requestedBy.lastName
+                                                            <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
+                                                                <div className='flex items-center'>
+                                                                    <div className='flex-shrink-0 h-8 w-8 flex items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-900/40 mr-2 shadow-sm'>
+                                                                        <Clock3 className='h-4 w-4 text-indigo-600 dark:text-indigo-400' />
+                                                                    </div>
+                                                                    <div>
+                                                                        <div className='text-sm font-semibold text-gray-900 dark:text-white'>{new Date(request.startTime).toLocaleString()}</div>
+                                                                        <div className='text-xs text-gray-500 dark:text-gray-400'>to {new Date(request.endTime).toLocaleTimeString()}</div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+
+                                                            <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
+                                                                <span className='px-3 py-1.5 inline-flex text-xs leading-5 font-semibold rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'>
+                                                                    <span className="hidden sm:inline">
+                                                                        {request.type === "work" ? "Work Time" : "Break Time"}
+                                                                    </span>
+
+                                                                    <span className="sm:hidden">
+                                                                        {request.type === "work" ? "Work" : "Break"}
+                                                                    </span>
+                                                                </span>
+                                                            </td>
+
+                                                            <td className='px-3 sm:px-4 lg:px-6 py-4 hidden lg:table-cell'>
+                                                                <div className='text-sm font-medium text-gray-600 dark:text-slate-300 max-w-xs'>
+                                                                    <div className='bg-gray-100 dark:bg-[#1E293B] rounded-md p-2 border border-gray-200 dark:border-[#22324D]'>{request.reason || "—"}</div>
+                                                                </div>
+                                                            </td>
+
+                                                            <td className='px-3 sm:px-4 lg:px-6 py-4 hidden lg:table-cell'>
+                                                                <div className='text-sm font-medium text-gray-600 dark:text-slate-300 max-w-xs'>
+                                                                    <div className='bg-gray-100 dark:bg-[#1E293B] rounded-md p-2 border border-gray-200 dark:border-[#22324D]'>{request.managerComment || "N/A"}</div>
+                                                                </div>
+                                                            </td>
+
+                                                            <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
+                                                                <div>
+                                                                    <span className={`px-3 py-1.5 inline-flex text-xs leading-5 font-semibold rounded-lg capitalize ${getStatusBadgeClasses(request.status)}`}>{request.status}</span>
+                                                                    {request.reason && (
+                                                                        <div className='lg:hidden mt-2 space-y-1'>
+                                                                            <div className='p-1.5 bg-indigo-50 dark:bg-indigo-950/40 rounded-md border border-indigo-200 dark:border-indigo-900'>
+                                                                                <div className='text-xs text-indigo-700 dark:text-indigo-300'>
+                                                                                    <span className='font-semibold'>Note:</span>{" "}
+                                                                                    {request.reason}
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
                                                                     )}
                                                                 </div>
-                                                                <div className='text-sm font-semibold text-gray-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors duration-200'>
-                                                                    <div className='ml-3'>{request.requestedBy.firstName} {request.requestedBy.lastName}</div>
-                                                                    <div className='ml-3'>
-                                                                        <div className='text-xs text-gray-500 dark:text-gray-400'>{request.requestedBy.team?.name || "No Team"}</div>
+                                                            </td>
+
+                                                            {canApprove && (
+                                                                <td className="px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                                    <div className="flex flex-col sm:flex-row space-y-1 sm:space-y-0 sm:space-x-2">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => approveRequest(request._id)}
+                                                                            className="inline-flex cursor-pointer items-center font-semibold px-4 py-2 text-sm rounded-md shadow-sm border border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition"
+                                                                        >
+                                                                            Approve
+                                                                        </button>
+
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setSelectedRequest(request);
+                                                                                setShowRejectModal(true);
+                                                                            }}
+                                                                            className="inline-flex items-center cursor-pointer px-3 py-1.5 text-red-600 dark:text-red-300 hover:text-white bg-red-50 dark:bg-red-950/40 hover:bg-red-600 border border-red-500 rounded-lg transition text-xs shadow-sm"
+                                                                        >
+                                                                            <TbCircleX className="h-3 w-3 mr-1" />
+                                                                            Reject
+                                                                        </button>
                                                                     </div>
-                                                                </div>
-                                                            </span>
-                                                        </div>
-                                                    </td>
-
-                                                    <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
-                                                        <div className='flex items-center'>
-                                                            <div className='flex-shrink-0 h-8 w-8 flex items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-900/40 mr-2 shadow-sm'>
-                                                                <Clock3 className='h-4 w-4 text-indigo-600 dark:text-indigo-400' />
-                                                            </div>
-                                                            <div>
-                                                                <div className='text-sm font-semibold text-gray-900 dark:text-white'>{new Date(request.startTime).toLocaleString()}</div>
-                                                                <div className='text-xs text-gray-500 dark:text-gray-400'>to {new Date(request.endTime).toLocaleTimeString()}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-
-                                                    <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
-                                                        <span className='px-3 py-1.5 inline-flex text-xs leading-5 font-semibold rounded-lg bg-yellow-100 text-yellow-700'>
-                                                            <span className="hidden sm:inline">
-                                                                {request.type === "work" ? "Work Time" : "Break Time"}
-                                                            </span>
-
-                                                            <span className="sm:hidden">
-                                                                {request.type === "work" ? "Work" : "Break"}
-                                                            </span>
-                                                        </span>
-                                                    </td>
-
-                                                    <td className='px-3 sm:px-4 lg:px-6 py-4 hidden lg:table-cell'>
-                                                        <div className='text-sm font-medium text-gray-500 max-w-xs'>
-                                                            <div className='bg-gray-100 rounded-md p-2 border border-gray-200'>{request.reason}</div>
-                                                        </div>
-                                                    </td>
-
-                                                    <td className='px-3 sm:px-4 lg:px-6 py-4 hidden lg:table-cell'>
-                                                        <div className='text-sm font-medium text-gray-500 max-w-xs'>
-                                                            <div className='bg-gray-100 rounded-md p-2 border border-gray-200'>{request.managerComment || "N/A"}</div>
-                                                        </div>
-                                                    </td>
-
-                                                    <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
-                                                        <div>
-                                                            <span className='px-3 py-1.5 inline-flex text-xs leading-5 font-semibold rounded-lg bg-yellow-100 text-yellow-700'>{request.status}</span>
-                                                            <div className='lg:hidden mt-2 space-y-1'>
-                                                                <div className='p-1.5 bg-indigo-100 rounded-md border border-gray-200'>
-                                                                    <div className='text-xs text-indigo-600'>
-                                                                        <span className='font-semibold'>Note:</span>
-                                                                        Lost something....
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-
-                                                    {canApprove && (
-                                                        <td className="px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                            <div className="flex flex-col sm:flex-row space-y-1 sm:space-y-0 sm:space-x-2">
-                                                                <button
-                                                                    onClick={() => approveRequest(request._id)}
-                                                                    className="inline-flex cursor-pointer items-center font-semibold px-4 py-2 text-sm rounded-md shadow-sm border border-indigo-600 text-indigo-600 hover:bg-indigo-100 transition"
-                                                                >
-                                                                    Approve
-                                                                </button>
-
-                                                                <button
-                                                                    onClick={() => {
-                                                                        setSelectedRequest(request);
-                                                                        setShowRejectModal(true);
-                                                                    }}
-                                                                    className="inline-flex items-center cursor-pointer px-3 py-1.5 text-red-600 hover:text-white bg-red-50 hover:bg-red-600 border border-red-500 rounded-lg transition text-xs shadow-sm"
-                                                                >
-                                                                    <TbCircleX className="h-3 w-3 mr-1" />
-                                                                    Reject
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    )}
-                                                </tr>
-                                            ))}
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })
+                                            )}
                                         </tbody>
                                     </table>
                                 </div>
