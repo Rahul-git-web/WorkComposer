@@ -20,6 +20,7 @@ import {
   MobileResourcesAccordion,
   ResourcesMenu,
 } from "@/components/navigation/ResourcesMenu";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import {
   API_BASE_URLS,
   API_ERROR_CODES,
@@ -39,42 +40,6 @@ const METHOD_COLORS: Record<ApiEndpoint["method"], string> = {
   PATCH: "bg-sky-950/70 text-sky-300 border-sky-700/60",
   DELETE: "bg-rose-950/70 text-rose-300 border-rose-700/60",
 };
-
-function BrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
-  const boxClass =
-    size === "sm"
-      ? "w-7 h-7 rounded-lg p-1 shrink-0"
-      : "w-8 h-8 sm:w-9 sm:h-9 rounded-xl p-1.5 shrink-0";
-  const textClass = size === "sm" ? "text-base" : "text-lg sm:text-xl";
-
-  return (
-    <Link href="/" className="flex items-center gap-2 sm:gap-3 min-w-0">
-      <div
-        className={`${boxClass} bg-gradient-to-tr from-indigo-600 to-blue-500 shadow-lg shadow-indigo-500/20`}
-      >
-        <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
-          <path
-            d="M15 50 L35 75 L60 30"
-            stroke="white"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M45 50 L65 75 L90 30"
-            stroke="#93c5fd"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-      <span className={`${textClass} font-bold tracking-tight text-white font-mono truncate`}>
-        Work<span className="text-indigo-400">Composer</span>
-      </span>
-    </Link>
-  );
-}
 
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -175,7 +140,9 @@ export default function DeveloperApiClient() {
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <BrandLogo />
+            <Link href="/" className="inline-flex items-center min-w-0">
+              <WorkComposerLogo size="md" variant="dark" />
+            </Link>
           </div>
 
           <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium text-slate-400">
@@ -497,11 +464,10 @@ export default function DeveloperApiClient() {
                       key={tab.key}
                       type="button"
                       onClick={() => setLang(tab.key)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                        lang === tab.key
-                          ? "bg-indigo-600 text-white shadow-xs"
-                          : "text-slate-400 hover:text-white"
-                      }`}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${lang === tab.key
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-slate-400 hover:text-white"
+                        }`}
                     >
                       {tab.label}
                     </button>
@@ -608,11 +574,10 @@ export default function DeveloperApiClient() {
 
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
                                 <span
-                                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                    ep.auth === "API Key (Bearer wc_...)"
-                                      ? "bg-indigo-950/70 text-indigo-300 border-indigo-700/60"
-                                      : "bg-slate-900 text-slate-300 border-slate-700"
-                                  }`}
+                                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${ep.auth === "API Key (Bearer wc_...)"
+                                    ? "bg-indigo-950/70 text-indigo-300 border-indigo-700/60"
+                                    : "bg-slate-900 text-slate-300 border-slate-700"
+                                    }`}
                                 >
                                   {ep.auth}
                                 </span>
@@ -795,7 +760,9 @@ export default function DeveloperApiClient() {
       {/* Footer */}
       <footer className="relative z-10 border-t border-slate-800/60 py-12 bg-slate-950 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-          <BrandLogo size="sm" />
+          <Link href="/" className="inline-flex items-center min-w-0">
+            <WorkComposerLogo size="xs" variant="dark" />
+          </Link>
 
           <div className="flex flex-wrap items-center justify-center gap-8 text-sm text-slate-400">
             <Link href="/" className="hover:text-white transition">

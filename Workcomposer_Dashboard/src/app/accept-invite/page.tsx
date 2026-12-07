@@ -1,7 +1,7 @@
 "use client";
 
 import Image from 'next/image'
-import logoW from "@/assets/logo.W.png";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import { CiUser } from "react-icons/ci";
 import { BsLock } from "react-icons/bs";
 import { FcGoogle } from "react-icons/fc";
@@ -132,7 +132,7 @@ function AcceptInviteUIContent() {
 
                     <div className='sm:mx-auto sm:w-full sm:max-w-md'>
                         <div className='flex items-center justify-center space-x-4'>
-                            <Image className='h-11 w-auto object-contain' src={logoW} alt="WorkComposer" />
+                            <WorkComposerLogo size="lg" showText={false} variant="theme" />
                             <div className='flex-1'>
                                 <h2 className='text-2xl font-bold leading-7 text-gray-900 dark:text-white'>Join
                                     <b>{team}</b>

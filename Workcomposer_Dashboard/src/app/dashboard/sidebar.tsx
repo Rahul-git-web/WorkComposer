@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import logo from "@/assets/dashboard workcomposer logo.png";
 import { X } from "lucide-react";
 
-import Image from "next/image";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import ReportsSidebar from "@/app/modules/reports/ReportsSidebar";
 import UsersSidebar from "@/app/modules/users-management/UsersSidebar";
 import ProjectsSidebar from "@/app/modules/task-management/ProjectsSidebar";
@@ -70,12 +69,7 @@ const Sidebar = ({ isOpen: controlledOpen, onClose }: SidebarProps) => {
         <div className="flex grow flex-col overflow-y-auto px-3 pb-4">
           <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-3">
             <div className="flex items-center min-w-0">
-              <Image
-                className="h-7 w-auto"
-                src={logo}
-                alt="WorkComposer"
-                priority
-              />
+              <WorkComposerLogo size="sm" variant="dark" />
             </div>
 
             <button

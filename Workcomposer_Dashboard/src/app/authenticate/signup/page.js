@@ -12,7 +12,7 @@ import { GoOrganization } from "react-icons/go";
 import { FcGoogle } from "react-icons/fc";
 import { FaApple } from "react-icons/fa";
 import Microsoft from "@/assets/microsoft.svg";
-import logoW from "@/assets/logo.W.png";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import toast from "react-hot-toast";
 
 const FreeTrialFormContent = () => {
@@ -76,7 +76,7 @@ const FreeTrialFormContent = () => {
 
         toast.error(
           err.response?.data?.message ||
-            "Unable to load Google signup information.",
+          "Unable to load Google signup information.",
         );
       }
     };
@@ -109,7 +109,7 @@ const FreeTrialFormContent = () => {
 
         toast.error(
           err.response?.data?.message ||
-            "Unable to load Microsoft signup information.",
+          "Unable to load Microsoft signup information.",
         );
       }
     };
@@ -142,7 +142,7 @@ const FreeTrialFormContent = () => {
 
         toast.error(
           err.response?.data?.message ||
-            "Unable to load Apple signup information.",
+          "Unable to load Apple signup information.",
         );
       }
     };
@@ -224,7 +224,7 @@ const FreeTrialFormContent = () => {
       <div className="relative flex min-h-full flex-1 flex-col justify-center py-6 sm:py-8 px-2 sm:px-4 lg:px-6 bg-linear-to-b from-gray-50 to-white dark:from-slate-900 dark:to-[#090F1D] transition-colors duration-200">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="flex items-center justify-center space-x-4">
-            <Image src={logoW} alt="WorkComposer" className="h-10 w-auto" />
+            <WorkComposerLogo size="lg" showText={false} variant="theme" />
             <div className="flex-1">
               <h2 className="text-2xl font-bold leading-6 text-gray-900 dark:text-white">
                 Sign up for a FREE trial

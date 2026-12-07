@@ -5,7 +5,7 @@ import { useState, useEffect, Suspense } from "react";
 import API from "@/api";
 import Image from "next/image";
 
-import logo from "@/assets/logo.W.png";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import mailVerify from "@/assets/email-verify.png";
 import { ArrowRight } from "lucide-react";
 
@@ -43,7 +43,7 @@ const MailVerifyContent = () => {
       <div className="relative flex min-h-full flex-col justify-center py-8 sm:py-10 px-2 sm:px-4 lg:px-6 bg-linear-to-b from-gray-50 to-white dark:from-slate-900 dark:to-[#090F1D] transition-colors duration-200">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="flex items-center justify-center space-x-4">
-            <Image src={logo} alt="WorkComposer" width={120} />
+            <WorkComposerLogo size="lg" showText={false} variant="theme" />
             <div className="flex-1">
               <h2 className="text-2xl font-bold leading-7 text-gray-900 dark:text-white">
                 Verify Your Account

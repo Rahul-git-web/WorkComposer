@@ -3,8 +3,7 @@
 import { useState } from "react";
 import API from "@/api";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import logo from "@/assets/logo.W.png";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import { TbMail } from "react-icons/tb";
 import { BsArrowRight } from "react-icons/bs";
 
@@ -36,7 +35,7 @@ const ForgotPassword = () => {
       <div className="relative flex min-h-full flex-1 flex-col justify-center py-8 sm:py-10 px-2 sm:px-4 lg:px-6 bg-linear-to-b from-gray-50 to-white dark:from-slate-900 dark:to-[#090F1D] transition-colors duration-200">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="flex items-center justify-center space-x-4">
-            <Image className="h-11 w-auto" src={logo} alt="Workcomposer logo" />
+            <WorkComposerLogo size="lg" showText={false} variant="theme" />
             <div className="flex-1">
               <h2 className="text-2xl font-bold leading-7 text-gray-900 dark:text-white">
                 Forgot your password?

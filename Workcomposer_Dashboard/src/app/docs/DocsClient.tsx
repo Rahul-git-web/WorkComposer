@@ -16,55 +16,20 @@ import {
   MobileResourcesAccordion,
   ResourcesMenu,
 } from "@/components/navigation/ResourcesMenu";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import {
   DESKTOP_DOWNLOAD_URL,
   DOCS_SECTIONS,
   type DocSection,
 } from "./docsData";
 
-function BrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
-  const boxClass =
-    size === "sm"
-      ? "w-7 h-7 rounded-lg p-1 shrink-0"
-      : "w-8 h-8 sm:w-9 sm:h-9 rounded-xl p-1.5 shrink-0";
-  const textClass = size === "sm" ? "text-base" : "text-lg sm:text-xl";
-
-  return (
-    <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
-      <div
-        className={`${boxClass} bg-gradient-to-tr from-indigo-600 to-blue-500 shadow-lg shadow-indigo-500/20`}
-      >
-        <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
-          <path
-            d="M15 50 L35 75 L60 30"
-            stroke="white"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M45 50 L65 75 L90 30"
-            stroke="#93c5fd"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-      <span className={`${textClass} font-bold tracking-tight text-white font-mono truncate`}>
-        Work<span className="text-indigo-400">Composer</span>
-      </span>
-    </Link>
-  );
-}
-
 function CalloutBox({ callout }: { callout: NonNullable<DocSection["callout"]> }) {
   const palette =
     callout.tone === "privacy"
       ? "border-emerald-500/30 bg-emerald-950/25 text-emerald-200"
       : callout.tone === "tip"
-      ? "border-blue-500/30 bg-blue-950/25 text-blue-200"
-      : "border-indigo-500/30 bg-indigo-950/30 text-indigo-200";
+        ? "border-blue-500/30 bg-blue-950/25 text-blue-200"
+        : "border-indigo-500/30 bg-indigo-950/30 text-indigo-200";
 
   return (
     <div className={`rounded-2xl border p-5 ${palette}`}>
@@ -214,7 +179,9 @@ export default function DocsClient() {
             >
               {mobileTocOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <BrandLogo />
+            <Link href="/" className="inline-flex items-center group min-w-0">
+              <WorkComposerLogo size="md" variant="dark" />
+            </Link>
           </div>
 
           <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium text-slate-400">
@@ -288,11 +255,10 @@ export default function DocsClient() {
                     key={sec.id}
                     type="button"
                     onClick={() => jumpToSection(sec.id)}
-                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-between cursor-pointer ${
-                      isActive
-                        ? "bg-indigo-950/70 border border-indigo-700/60 text-indigo-300"
-                        : "text-slate-400 hover:bg-slate-900 hover:text-white"
-                    }`}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-between cursor-pointer ${isActive
+                      ? "bg-indigo-950/70 border border-indigo-700/60 text-indigo-300"
+                      : "text-slate-400 hover:bg-slate-900 hover:text-white"
+                      }`}
                   >
                     <span>{sec.title}</span>
                     <ChevronRight className="w-4 h-4 shrink-0 opacity-60" />
@@ -384,16 +350,14 @@ export default function DocsClient() {
                       key={sec.id}
                       type="button"
                       onClick={() => jumpToSection(sec.id)}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-sm transition flex items-center gap-2.5 cursor-pointer border ${
-                        isActive
-                          ? "bg-indigo-950/60 border-indigo-700/50 text-indigo-300 font-semibold"
-                          : "border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100 font-medium"
-                      }`}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-sm transition flex items-center gap-2.5 cursor-pointer border ${isActive
+                        ? "bg-indigo-950/60 border-indigo-700/50 text-indigo-300 font-semibold"
+                        : "border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100 font-medium"
+                        }`}
                     >
                       <span
-                        className={`h-4 w-1 rounded-full shrink-0 transition-colors ${
-                          isActive ? "bg-indigo-400" : "bg-slate-700"
-                        }`}
+                        className={`h-4 w-1 rounded-full shrink-0 transition-colors ${isActive ? "bg-indigo-400" : "bg-slate-700"
+                          }`}
                       />
                       <span className="truncate">{sec.title}</span>
                     </button>
@@ -523,11 +487,10 @@ export default function DocsClient() {
                               {row.map((cell, cIdx) => (
                                 <td
                                   key={cIdx}
-                                  className={`px-4 py-3 align-top leading-relaxed ${
-                                    cIdx === 0
-                                      ? "font-semibold text-indigo-300 whitespace-nowrap"
-                                      : "text-slate-300"
-                                  }`}
+                                  className={`px-4 py-3 align-top leading-relaxed ${cIdx === 0
+                                    ? "font-semibold text-indigo-300 whitespace-nowrap"
+                                    : "text-slate-300"
+                                    }`}
                                 >
                                   {cell}
                                 </td>
@@ -550,7 +513,9 @@ export default function DocsClient() {
       {/* Footer */}
       <footer className="relative z-10 border-t border-slate-800/60 py-12 bg-slate-950 mt-12">
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-          <BrandLogo size="sm" />
+          <Link href="/" className="inline-flex items-center group min-w-0">
+            <WorkComposerLogo size="xs" variant="dark" />
+          </Link>
 
           <div className="flex flex-wrap items-center justify-center gap-8 text-sm text-slate-400">
             <Link href="/" className="hover:text-white transition">

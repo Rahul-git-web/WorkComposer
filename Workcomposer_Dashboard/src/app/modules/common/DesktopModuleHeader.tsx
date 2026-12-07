@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import API from "@/api";
-import Image from "next/image";
-import logo from "@/assets/dashboard workcomposer logo.png";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import toast from "react-hot-toast";
 
 type Props = {
@@ -39,11 +38,7 @@ useEffect(() => {
 
     return (
         <div className="border-b border-gray-200 dark:border-gray-700 px-6 py-5">
-            <Image
-                src={logo}
-                alt="WorkComposer"
-                className="h-6 w-auto"
-            />
+            <WorkComposerLogo size="sm" variant="theme" />
 
             <p className="mt-2 text-xs font-semibold text-gray-900 dark:text-white">
                 {realOrganizationName}

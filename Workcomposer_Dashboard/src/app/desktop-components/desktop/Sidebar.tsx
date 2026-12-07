@@ -21,6 +21,7 @@ import DesktopProjectsSidebar from "@/app/desktop-components/sidebar/DesktopProj
 import DesktopSettingsSidebar from "@/app/desktop-components/sidebar/DesktopSettingsSidebar";
 import DesktopReportsSidebar from "../sidebar/DesktopReportsSidebar";
 import DesktopInboxSidebar from "../sidebar/DesktopInboxSidebar";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 
 
 type SidebarProps = {
@@ -172,9 +173,7 @@ export default function Sidebar({
         <div>
           {/* Logo */}
           <div className="h-16 flex items-center justify-center">
-            <h1 className="text-2xl font-extrabold text-white">
-              W
-            </h1>
+            <WorkComposerLogo size="md" showText={false} variant="dark" />
           </div>
 
           {/* Navigation */}

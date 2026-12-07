@@ -9,7 +9,7 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { FcGoogle } from "react-icons/fc";
 import { FaApple } from "react-icons/fa";
 import Microsoft from "@/assets/microsoft.svg";
-import logo from "@/assets/logo.W.png";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 import toast from "react-hot-toast";
 import { reconnectSocketWithToken } from "@/socket/socket";
 
@@ -72,7 +72,7 @@ const SignInContent = () => {
   useEffect(() => {
     const isDesk = typeof window !== "undefined" && !!window.electronAPI;
     setIsDesktop(isDesk);
-    ensureCsrfToken().catch(() => {});
+    ensureCsrfToken().catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -193,7 +193,7 @@ const SignInContent = () => {
 
       toast.error(
         err.response?.data?.message ||
-          "Unable to sign in. Please check your credentials and try again.",
+        "Unable to sign in. Please check your credentials and try again.",
       );
     } finally {
       setIsLoggingIn(false);
@@ -212,7 +212,7 @@ const SignInContent = () => {
       <div className="relative flex min-h-full flex-1 flex-col justify-center py-8 sm:py-10 px-2 sm:px-4 lg:px-6 bg-linear-to-b from-gray-50 to-white dark:from-slate-900 dark:to-[#090F1D] transition-colors duration-200">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="flex items-center justify-center space-x-4">
-            <Image src={logo} alt="WorkComposer" width={120} />
+            <WorkComposerLogo size="lg" showText={false} variant="theme" />
             <div className="flex-1">
               <h2 className="text-2xl font-bold leading-7 text-gray-900 dark:text-white">
                 Welcome back

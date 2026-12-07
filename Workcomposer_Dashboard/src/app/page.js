@@ -28,6 +28,7 @@ import {
   MobileResourcesAccordion,
   ResourcesMenu,
 } from "@/components/navigation/ResourcesMenu";
+import WorkComposerLogo from "@/components/common/WorkComposerLogo";
 
 const DESKTOP_DOWNLOAD_URL =
   "https://github.com/Rahul-git-web/WorkComposer/releases/download/WorkComposwe_Apk/WorkComposer.Setup.1.0.0.exe";
@@ -312,29 +313,7 @@ export default function HomePage() {
       {/* Navigation */}
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-500 p-1.5 shadow-lg shadow-indigo-500/20">
-              <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
-                <path
-                  d="M15 50 L35 75 L60 30"
-                  stroke="white"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M45 50 L65 75 L90 30"
-                  stroke="#93c5fd"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <span className="text-lg sm:text-xl font-bold tracking-tight text-white font-mono truncate">
-              Work<span className="text-indigo-400">Composer</span>
-            </span>
-          </div>
+          <WorkComposerLogo size="md" variant="dark" />
 
           <nav className="hidden lg:flex items-center gap-7 xl:gap-8 text-sm font-medium text-slate-400">
             <a href="#features" className="hover:text-white transition-colors">
@@ -976,27 +955,7 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="grid sm:grid-cols-2 lg:grid-cols-12 gap-10">
             <div className="lg:col-span-5 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-600 to-blue-500 p-1.5">
-                  <svg viewBox="0 0 100 100" fill="none" className="w-full h-full">
-                    <path
-                      d="M15 50 L35 75 L60 30"
-                      stroke="white"
-                      strokeWidth="14"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M45 50 L65 75 L90 30"
-                      stroke="#93c5fd"
-                      strokeWidth="14"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </div>
-                <span className="text-lg font-bold text-white font-mono">
-                  Work<span className="text-indigo-400">Composer</span>
-                </span>
-              </div>
+              <WorkComposerLogo size="sm" variant="dark" />
               <p className="text-sm text-slate-400 max-w-sm leading-relaxed">
                 Automatic time tracking, optional blurred screenshots, and
                 timezone-accurate team analytics built for transparent
