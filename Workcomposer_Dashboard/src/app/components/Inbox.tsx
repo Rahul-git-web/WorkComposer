@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import API from "@/api";
-import { User, Clock3, CircleCheck, Waypoints, Inbox as InboxIcon } from 'lucide-react';
+import { User, Clock3, CircleCheck, Waypoints, Inbox as InboxIcon, X } from 'lucide-react';
 import { ChevronsUpDown } from 'lucide-react';
 import { HiOutlineFilter } from "react-icons/hi";
 import { PiPencilSimpleLineBold } from "react-icons/pi";
@@ -13,6 +13,7 @@ import RejectRequestModal from "@/app/components/RejectRequestModal";
 import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 import { useDashboard } from "@/context/DashboardContext";
 import { getAvatarUrl } from "@/utils/avatar";
+import { getAppTimezone } from "@/utils/appTimezone";
 import toast from "react-hot-toast";
 
 type Props = {
@@ -91,25 +92,65 @@ const getStatusBadgeClasses = (status?: string) => {
     return "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300";
 };
 
+const formatRequestDateTime = (value: unknown, timezone: string): string => {
+    if (!value) return "—";
+    const parsed = value instanceof Date ? value : new Date(value as string | number);
+    if (isNaN(parsed.getTime())) return "—";
+    try {
+        return new Intl.DateTimeFormat(undefined, {
+            timeZone: timezone,
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        }).format(parsed);
+    } catch {
+        return parsed.toLocaleString();
+    }
+};
+
+const formatRequestTime = (value: unknown, timezone: string): string => {
+    if (!value) return "—";
+    const parsed = value instanceof Date ? value : new Date(value as string | number);
+    if (isNaN(parsed.getTime())) return "—";
+    try {
+        return new Intl.DateTimeFormat(undefined, {
+            timeZone: timezone,
+            hour: "numeric",
+            minute: "2-digit",
+        }).format(parsed);
+    } catch {
+        return parsed.toLocaleTimeString();
+    }
+};
+
 const Inbox = ({
     desktop = false,
 }: Props) => {
 
-    const [requests, setRequests] = useState([]);
+    const [requests, setRequests] = useState<any[]>([]);
     const [loadingRequests, setLoadingRequests] = useState(true);
     const [showRejectModal, setShowRejectModal] = useState(false);
+    const [rejectMode, setRejectMode] = useState<"single" | "bulk">("single");
     const [selectedRequest, setSelectedRequest] = useState<any>(null);
     const [users, setUsers] = useState<any[]>([]);
     const [requestStatus, setRequestStatus] = useState("pending");
     const [selectedUser, setSelectedUser] = useState<any>(null);
     const [showUsers, setShowUsers] = useState(false);
     const [searchUser, setSearchUser] = useState("");
+    const [highlightedIndex, setHighlightedIndex] = useState(-1);
     const [selectedRequests, setSelectedRequests] = useState<string[]>([]);
+    const [processingIds, setProcessingIds] = useState<Record<string, boolean>>({});
+    const [submittingBulk, setSubmittingBulk] = useState(false);
     const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
 
     const userDropdownRef = useRef<HTMLDivElement>(null);
+    const fetchSeqRef = useRef(0);
 
     const { user } = useDashboard();
+    const currentUserId = getEntityId(user);
+    const appTimezone = getAppTimezone(user?.reportTimezone || user?.organization?.timezone);
 
     const markAvatarFailed = (avatarKey: string) => {
         if (!avatarKey) return;
@@ -119,22 +160,43 @@ const Inbox = ({
     const canApprove =
         user?.role === "owner" ||
         user?.role === "admin" ||
-        user?.role === "manager";
+        user?.role === "manager" ||
+        Boolean(user?.permissions?.includes("manage_users"));
 
-    const fetchRequests = async () => {
+    const isActionable = (requestItem: any): boolean => {
+        if (!canApprove) return false;
+        const normalizedStatus = String(requestItem?.status || "pending").toLowerCase();
+        if (normalizedStatus !== "pending") return false;
+        const requesterId = getEntityId(requestItem?.requestedBy);
+        if (currentUserId && requesterId && requesterId === currentUserId) {
+            return false;
+        }
+        return true;
+    };
+
+    const fetchRequests = async (statusOverride = requestStatus) => {
+        const reqSeq = ++fetchSeqRef.current;
         try {
             setLoadingRequests(true);
             const { data } = await API.get("/manual-time-requests", {
-                params: {
-                    status: requestStatus,
-                }
+                params: statusOverride === "all" ? undefined : { status: statusOverride },
             });
 
-            setRequests(Array.isArray(data) ? data : []);
-        } catch (err) {
-            console.error(err);
+            if (reqSeq === fetchSeqRef.current) {
+                setRequests(Array.isArray(data) ? data : []);
+            }
+        } catch (err: any) {
+            if (reqSeq === fetchSeqRef.current) {
+                console.error("FETCH MANUAL TIME REQUESTS ERROR:", err);
+                toast.error(
+                    err?.response?.data?.message ||
+                    "Failed to load manual time requests."
+                );
+            }
         } finally {
-            setLoadingRequests(false);
+            if (reqSeq === fetchSeqRef.current) {
+                setLoadingRequests(false);
+            }
         }
     };
 
@@ -146,21 +208,31 @@ const Inbox = ({
     };
 
     const approveRequest = async (id: string) => {
+        if (!id || processingIds[id] || submittingBulk) return;
+        setProcessingIds((prev) => ({ ...prev, [id]: true }));
         try {
             await API.patch(`/manual-time-requests/${id}/approve`);
+            setSelectedRequests((prev) => prev.filter((item) => item !== id));
 
             await fetchRequests();
 
             window.dispatchEvent(
                 new Event("refreshInboxCount")
             );
+            toast.success("Manual time request approved.");
         } catch (err: any) {
             console.error("APPROVE REQUEST ERROR:", err);
 
             toast.error(
-                err.response?.data?.message ||
+                err?.response?.data?.message ||
                 "Failed to approve manual time request."
             );
+        } finally {
+            setProcessingIds((prev) => {
+                const next = { ...prev };
+                delete next[id];
+                return next;
+            });
         }
     };
 
@@ -174,19 +246,47 @@ const Inbox = ({
         return true;
     });
 
+    const actionableFilteredIds = filteredRequests
+        .filter(isActionable)
+        .map(getEntityId)
+        .filter(Boolean);
+
+    const selectedActionableCount = actionableFilteredIds.filter((id) =>
+        selectedRequests.includes(id)
+    ).length;
+
+    const allActionableSelected =
+        actionableFilteredIds.length > 0 &&
+        selectedActionableCount === actionableFilteredIds.length;
+
+    const someActionableSelected =
+        selectedActionableCount > 0 && !allActionableSelected;
+
     useEffect(() => {
         let mounted = true;
+        const reqSeq = ++fetchSeqRef.current;
+
         API.get("/manual-time-requests", {
-            params: {
-                status: requestStatus,
-            },
+            params: requestStatus === "all" ? undefined : { status: requestStatus },
         })
             .then(({ data }) => {
-                if (mounted) setRequests(Array.isArray(data) ? data : []);
+                if (mounted && reqSeq === fetchSeqRef.current) {
+                    setRequests(Array.isArray(data) ? data : []);
+                }
             })
-            .catch((err) => console.error(err))
+            .catch((err: any) => {
+                if (mounted && reqSeq === fetchSeqRef.current) {
+                    console.error("FETCH MANUAL TIME REQUESTS ERROR:", err);
+                    toast.error(
+                        err?.response?.data?.message ||
+                        "Failed to load manual time requests."
+                    );
+                }
+            })
             .finally(() => {
-                if (mounted) setLoadingRequests(false);
+                if (mounted && reqSeq === fetchSeqRef.current) {
+                    setLoadingRequests(false);
+                }
             });
 
         return () => {
@@ -202,7 +302,15 @@ const Inbox = ({
                     setUsers(Array.isArray(data) ? data : data?.users || data?.data || []);
                 }
             })
-            .catch((err) => console.error(err));
+            .catch((err: any) => {
+                if (mounted) {
+                    console.error("FETCH USERS ERROR:", err);
+                    toast.error(
+                        err?.response?.data?.message ||
+                        "Failed to load users."
+                    );
+                }
+            });
 
         return () => {
             mounted = false;
@@ -234,6 +342,7 @@ const Inbox = ({
                 )
             ) {
                 setShowUsers(false);
+                setHighlightedIndex(-1);
             }
         };
 
@@ -251,25 +360,84 @@ const Inbox = ({
     }, []);
 
     const approveSelected = async () => {
+        if (selectedRequests.length === 0 || submittingBulk) return;
+        setSubmittingBulk(true);
         try {
-            await Promise.all(
+            const results = await Promise.allSettled(
                 selectedRequests.map((id) =>
                     API.patch(`/manual-time-requests/${id}/approve`)
                 )
             );
 
+            const succeededCount = results.filter((r) => r.status === "fulfilled").length;
+            const failedCount = results.length - succeededCount;
+
             setSelectedRequests([]);
 
-            fetchRequests();
+            await fetchRequests();
 
-            window.dispatchEvent(
-                new Event("refreshInboxCount")
+            if (succeededCount > 0) {
+                window.dispatchEvent(
+                    new Event("refreshInboxCount")
+                );
+            }
+
+            if (failedCount === 0) {
+                toast.success(
+                    `Approved ${succeededCount} request${succeededCount === 1 ? "" : "s"}.`
+                );
+            } else if (succeededCount > 0) {
+                toast.error(
+                    `Approved ${succeededCount} request${succeededCount === 1 ? "" : "s"}, ${failedCount} failed.`
+                );
+            } else {
+                const firstFailure = results.find(
+                    (r): r is PromiseRejectedResult => r.status === "rejected"
+                );
+                toast.error(
+                    firstFailure?.reason?.response?.data?.message ||
+                    "Failed to approve selected requests."
+                );
+            }
+        } catch (err: any) {
+            console.error("BULK APPROVE ERROR:", err);
+            toast.error(
+                err?.response?.data?.message ||
+                "Failed to approve selected requests."
             );
-
-        } catch (err) {
-            console.error(err);
+        } finally {
+            setSubmittingBulk(false);
         }
     };
+
+    const selectAllUsersFilter = () => {
+        setSelectedUser(null);
+        setSearchUser("");
+        setSelectedRequests([]);
+        setShowUsers(false);
+        setHighlightedIndex(-1);
+    };
+
+    const selectDropdownUser = (u: any) => {
+        const fullName =
+            `${u?.firstName || ""} ${u?.lastName || ""}`.trim() ||
+            u?.email ||
+            "Unnamed User";
+        setSelectedUser(u);
+        setSearchUser(fullName);
+        setSelectedRequests([]);
+        setShowUsers(false);
+        setHighlightedIndex(-1);
+    };
+
+    const activeOptionId =
+        showUsers && highlightedIndex === 0
+            ? "inbox-user-opt-all"
+            : showUsers &&
+              highlightedIndex > 0 &&
+              filteredUsers[highlightedIndex - 1]
+            ? `inbox-user-opt-${getEntityId(filteredUsers[highlightedIndex - 1])}`
+            : undefined;
 
 
     return (
@@ -321,32 +489,82 @@ const Inbox = ({
                                                     onChange={(e) => {
                                                         setSearchUser(e.target.value);
                                                         setSelectedUser(null);
+                                                        setSelectedRequests([]);
                                                         setShowUsers(true);
+                                                        setHighlightedIndex(-1);
                                                     }}
                                                     onKeyDown={(e) => {
-                                                        if (e.key === "Escape") {
+                                                        const totalOptions = 1 + filteredUsers.length;
+                                                        if (e.key === "ArrowDown") {
+                                                            e.preventDefault();
+                                                            if (!showUsers) {
+                                                                setShowUsers(true);
+                                                                setHighlightedIndex(0);
+                                                            } else {
+                                                                setHighlightedIndex((prev) =>
+                                                                    prev < 0 ? 0 : (prev + 1) % totalOptions
+                                                                );
+                                                            }
+                                                        } else if (e.key === "ArrowUp") {
+                                                            e.preventDefault();
+                                                            if (!showUsers) {
+                                                                setShowUsers(true);
+                                                                setHighlightedIndex(totalOptions - 1);
+                                                            } else {
+                                                                setHighlightedIndex((prev) =>
+                                                                    prev <= 0 ? totalOptions - 1 : prev - 1
+                                                                );
+                                                            }
+                                                        } else if (e.key === "Enter" && showUsers && highlightedIndex >= 0) {
+                                                            e.preventDefault();
+                                                            if (highlightedIndex === 0) {
+                                                                selectAllUsersFilter();
+                                                            } else {
+                                                                const picked = filteredUsers[highlightedIndex - 1];
+                                                                if (picked) {
+                                                                    selectDropdownUser(picked);
+                                                                }
+                                                            }
+                                                        } else if (e.key === "Escape") {
                                                             setShowUsers(false);
+                                                            setHighlightedIndex(-1);
                                                         }
                                                     }}
                                                     aria-expanded={showUsers}
                                                     aria-controls="inbox-user-listbox"
+                                                    aria-activedescendant={activeOptionId}
                                                     aria-autocomplete="list"
                                                     type="text"
                                                     role="combobox"
-                                                    className="block w-full bg-white dark:bg-[#1E293B] rounded-lg border border-gray-300 dark:border-gray-700 py-2 pl-10 pr-10 text-sm text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all duration-200"
+                                                    className={`block w-full bg-white dark:bg-[#1E293B] rounded-lg border border-gray-300 dark:border-gray-700 py-2 pl-10 ${searchUser || selectedUser ? "pr-16" : "pr-10"} text-sm text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all duration-200`}
                                                     placeholder="All Users or Type a Name..."
                                                 />
                                                 <div className='pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3'>
                                                     <User className='h-4 w-4 text-indigo-600 dark:text-indigo-400' />
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    aria-label="Toggle user list"
-                                                    onClick={() => setShowUsers((prev) => !prev)}
-                                                    className="absolute inset-y-0 right-0 flex items-center pr-3 cursor-pointer"
-                                                >
-                                                    <ChevronsUpDown className="h-4 w-4 text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 transition-colors duration-200" />
-                                                </button>
+                                                <div className="absolute inset-y-0 right-0 flex items-center gap-1 pr-2.5">
+                                                    {(searchUser || selectedUser) && (
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Clear user filter"
+                                                            onClick={selectAllUsersFilter}
+                                                            className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 cursor-pointer transition-colors"
+                                                        >
+                                                            <X className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Toggle user list"
+                                                        onClick={() => {
+                                                            setShowUsers((prev) => !prev);
+                                                            setHighlightedIndex(-1);
+                                                        }}
+                                                        className="rounded p-1 text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 cursor-pointer transition-colors duration-200"
+                                                    >
+                                                        <ChevronsUpDown className="h-4 w-4" />
+                                                    </button>
+                                                </div>
                                                 {showUsers && (
                                                     <ul
                                                         id="inbox-user-listbox"
@@ -354,14 +572,12 @@ const Inbox = ({
                                                         className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-lg bg-white dark:bg-[#1E293B] py-1 text-sm shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white"
                                                     >
                                                         <li
+                                                            id="inbox-user-opt-all"
                                                             role="option"
                                                             aria-selected={selectedUser === null}
-                                                            onClick={() => {
-                                                                setSelectedUser(null);
-                                                                setSearchUser("");
-                                                                setShowUsers(false);
-                                                            }}
-                                                            className="cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                                            onMouseEnter={() => setHighlightedIndex(0)}
+                                                            onClick={selectAllUsersFilter}
+                                                            className={`cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700 ${highlightedIndex === 0 ? "bg-gray-100 dark:bg-gray-700" : ""}`}
                                                         >
                                                             <div className="flex items-center">
                                                                 <div className="h-7 w-7 shrink-0 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
@@ -382,23 +598,27 @@ const Inbox = ({
                                                                 No users found
                                                             </li>
                                                         ) : (
-                                                            filteredUsers.map((u: any) => {
+                                                            filteredUsers.map((u: any, index: number) => {
                                                                 const uId = getEntityId(u);
                                                                 const avatarKey = `${uId}:${u?.avatar || ""}`;
                                                                 const isSelected = getEntityId(selectedUser) === uId;
+                                                                const isHighlighted = highlightedIndex === index + 1;
                                                                 const fullName = `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || u?.email || "Unnamed User";
                                                                 return (
                                                                     <li
                                                                         key={uId}
+                                                                        id={`inbox-user-opt-${uId}`}
                                                                         role="option"
                                                                         aria-selected={isSelected}
-                                                                        onClick={() => {
-                                                                            setSelectedUser(u);
-                                                                            setSearchUser(fullName);
-                                                                            setShowUsers(false);
-                                                                        }}
-                                                                        className={`cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700 ${isSelected ? "bg-indigo-50 dark:bg-indigo-950/40" : ""
-                                                                            }`}
+                                                                        onMouseEnter={() => setHighlightedIndex(index + 1)}
+                                                                        onClick={() => selectDropdownUser(u)}
+                                                                        className={`cursor-pointer py-2 pl-3 pr-8 hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                                                                            isSelected
+                                                                                ? "bg-indigo-50 dark:bg-indigo-950/40"
+                                                                                : isHighlighted
+                                                                                ? "bg-gray-100 dark:bg-gray-700"
+                                                                                : ""
+                                                                        }`}
                                                                     >
                                                                         <div className="flex min-w-0 items-center">
                                                                             <UserAvatar
@@ -471,16 +691,22 @@ const Inbox = ({
                                             <div className="flex flex-wrap gap-2">
                                                 <button
                                                     type="button"
+                                                    disabled={submittingBulk}
                                                     onClick={approveSelected}
-                                                    className="inline-flex cursor-pointer items-center px-4 py-2 border border-green-600 text-sm font-medium rounded-lg shadow-sm text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40 hover:bg-green-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-green-500 transition"
+                                                    className="inline-flex cursor-pointer items-center px-4 py-2 border border-green-600 text-sm font-medium rounded-lg shadow-sm text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40 hover:bg-green-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
                                                 >
                                                     <CircleCheck className='h-4 w-4 mr-1' />
-                                                    Approve Selected
+                                                    {submittingBulk ? "Approving..." : "Approve Selected"}
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setShowRejectModal(true)}
-                                                    className="inline-flex cursor-pointer items-center px-4 py-2 border border-red-500 text-sm font-medium rounded-lg shadow-sm text-red-600 dark:text-red-300 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-red-500 transition"
+                                                    disabled={submittingBulk}
+                                                    onClick={() => {
+                                                        setSelectedRequest(null);
+                                                        setRejectMode("bulk");
+                                                        setShowRejectModal(true);
+                                                    }}
+                                                    className="inline-flex cursor-pointer items-center px-4 py-2 border border-red-500 text-sm font-medium rounded-lg shadow-sm text-red-600 dark:text-red-300 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
                                                 >
                                                     <TbCircleX className="h-4 w-4 mr-1" />
                                                     Reject Selected
@@ -500,21 +726,20 @@ const Inbox = ({
                                                         <div className="group grid size-4 grid-cols-1">
                                                             <input
                                                                 type="checkbox"
-                                                                aria-label="Select all requests"
-                                                                checked={
-                                                                    filteredRequests.length > 0 &&
-                                                                    selectedRequests.length === filteredRequests.length
-                                                                }
+                                                                aria-label="Select all actionable requests"
+                                                                disabled={actionableFilteredIds.length === 0 || submittingBulk}
+                                                                ref={(el) => {
+                                                                    if (el) el.indeterminate = someActionableSelected;
+                                                                }}
+                                                                checked={allActionableSelected}
                                                                 onChange={(e) => {
                                                                     if (e.target.checked) {
-                                                                        setSelectedRequests(
-                                                                            filteredRequests.map((r: any) => r._id)
-                                                                        );
+                                                                        setSelectedRequests(actionableFilteredIds);
                                                                     } else {
                                                                         setSelectedRequests([]);
                                                                     }
                                                                 }}
-                                                                className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600 cursor-pointer"
+                                                                className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                                             />
                                                             <svg
                                                                 className="pointer-events-none col-start-1 row-start-1 size-3 self-center justify-self-center stroke-white"
@@ -620,45 +845,56 @@ const Inbox = ({
                                                 </tr>
                                             ) : (
                                                 filteredRequests.map((request: any) => {
+                                                    const reqId = getEntityId(request);
                                                     const requester = request?.requestedBy || {};
                                                     const requesterAvatarKey = `${getEntityId(requester)}:${requester?.avatar || ""}`;
+                                                    const rowActionable = isActionable(request);
+                                                    const isRowProcessing = Boolean(processingIds[reqId]) || submittingBulk;
+                                                    const rowStatus = String(request?.status || "pending");
                                                     return (
                                                         <tr
-                                                            key={request._id}
+                                                            key={reqId}
                                                             className="group hover:bg-gray-50 dark:hover:bg-[#1E293B] transition-colors duration-200"
                                                         >
                                                             {canApprove && (
                                                                 <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
-                                                                    <div className='group grid size-4 grid-cols-1'>
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            aria-label="Select request"
-                                                                            checked={selectedRequests.includes(request._id)}
-                                                                            onChange={(e) => {
-                                                                                if (e.target.checked) {
-                                                                                    setSelectedRequests(prev => [...prev, request._id]);
-                                                                                } else {
-                                                                                    setSelectedRequests(prev =>
-                                                                                        prev.filter(id => id !== request._id)
-                                                                                    );
-                                                                                }
-                                                                            }}
-                                                                            className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600 cursor-pointer"
-                                                                        />
-                                                                        <svg
-                                                                            className="pointer-events-none col-start-1 row-start-1 size-3 self-center justify-self-center stroke-white"
-                                                                            viewBox="0 0 14 14"
-                                                                            fill="none"
-                                                                        >
-                                                                            <path
-                                                                                className="opacity-0 group-has-checked:opacity-100"
-                                                                                d="M3 8L6 11L11 3.5"
-                                                                                strokeWidth={2}
-                                                                                strokeLinecap="round"
-                                                                                strokeLinejoin="round"
+                                                                    {rowActionable ? (
+                                                                        <div className='group grid size-4 grid-cols-1'>
+                                                                            <input
+                                                                                type="checkbox"
+                                                                                aria-label="Select request"
+                                                                                disabled={isRowProcessing}
+                                                                                checked={selectedRequests.includes(reqId)}
+                                                                                onChange={(e) => {
+                                                                                    if (e.target.checked) {
+                                                                                        setSelectedRequests((prev) =>
+                                                                                            prev.includes(reqId) ? prev : [...prev, reqId]
+                                                                                        );
+                                                                                    } else {
+                                                                                        setSelectedRequests((prev) =>
+                                                                                            prev.filter((id) => id !== reqId)
+                                                                                        );
+                                                                                    }
+                                                                                }}
+                                                                                className="col-start-1 row-start-1 appearance-none rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1E293B] checked:border-indigo-600 checked:bg-indigo-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                                                             />
-                                                                        </svg>
-                                                                    </div>
+                                                                            <svg
+                                                                                className="pointer-events-none col-start-1 row-start-1 size-3 self-center justify-self-center stroke-white"
+                                                                                viewBox="0 0 14 14"
+                                                                                fill="none"
+                                                                            >
+                                                                                <path
+                                                                                    className="opacity-0 group-has-checked:opacity-100"
+                                                                                    d="M3 8L6 11L11 3.5"
+                                                                                    strokeWidth={2}
+                                                                                    strokeLinecap="round"
+                                                                                    strokeLinejoin="round"
+                                                                                />
+                                                                            </svg>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="text-xs text-gray-300 dark:text-slate-600">—</span>
+                                                                    )}
                                                                 </td>
                                                             )}
 
@@ -685,8 +921,12 @@ const Inbox = ({
                                                                         <Clock3 className='h-4 w-4 text-indigo-600 dark:text-indigo-400' />
                                                                     </div>
                                                                     <div>
-                                                                        <div className='text-sm font-semibold text-gray-900 dark:text-white'>{new Date(request.startTime).toLocaleString()}</div>
-                                                                        <div className='text-xs text-gray-500 dark:text-gray-400'>to {new Date(request.endTime).toLocaleTimeString()}</div>
+                                                                        <div className='text-sm font-semibold text-gray-900 dark:text-white'>
+                                                                            {formatRequestDateTime(request.startTime, appTimezone)}
+                                                                        </div>
+                                                                        <div className='text-xs text-gray-500 dark:text-gray-400'>
+                                                                            to {formatRequestTime(request.endTime, appTimezone)}
+                                                                        </div>
                                                                     </div>
                                                                 </div>
                                                             </td>
@@ -717,7 +957,7 @@ const Inbox = ({
 
                                                             <td className='px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap'>
                                                                 <div>
-                                                                    <span className={`px-3 py-1.5 inline-flex text-xs leading-5 font-semibold rounded-lg capitalize ${getStatusBadgeClasses(request.status)}`}>{request.status}</span>
+                                                                    <span className={`px-3 py-1.5 inline-flex text-xs leading-5 font-semibold rounded-lg capitalize ${getStatusBadgeClasses(rowStatus)}`}>{rowStatus}</span>
                                                                     {request.reason && (
                                                                         <div className='lg:hidden mt-2 space-y-1'>
                                                                             <div className='p-1.5 bg-indigo-50 dark:bg-indigo-950/40 rounded-md border border-indigo-200 dark:border-indigo-900'>
@@ -733,27 +973,36 @@ const Inbox = ({
 
                                                             {canApprove && (
                                                                 <td className="px-3 sm:px-4 lg:px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                                    <div className="flex flex-col sm:flex-row space-y-1 sm:space-y-0 sm:space-x-2">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => approveRequest(request._id)}
-                                                                            className="inline-flex cursor-pointer items-center font-semibold px-4 py-2 text-sm rounded-md shadow-sm border border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition"
-                                                                        >
-                                                                            Approve
-                                                                        </button>
+                                                                    {rowActionable ? (
+                                                                        <div className="flex flex-col sm:flex-row space-y-1 sm:space-y-0 sm:space-x-2">
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={isRowProcessing}
+                                                                                onClick={() => approveRequest(reqId)}
+                                                                                className="inline-flex cursor-pointer items-center font-semibold px-4 py-2 text-sm rounded-md shadow-sm border border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                                                                            >
+                                                                                {processingIds[reqId] ? "Approving..." : "Approve"}
+                                                                            </button>
 
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                setSelectedRequest(request);
-                                                                                setShowRejectModal(true);
-                                                                            }}
-                                                                            className="inline-flex items-center cursor-pointer px-3 py-1.5 text-red-600 dark:text-red-300 hover:text-white bg-red-50 dark:bg-red-950/40 hover:bg-red-600 border border-red-500 rounded-lg transition text-xs shadow-sm"
-                                                                        >
-                                                                            <TbCircleX className="h-3 w-3 mr-1" />
-                                                                            Reject
-                                                                        </button>
-                                                                    </div>
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={isRowProcessing}
+                                                                                onClick={() => {
+                                                                                    setSelectedRequest(request);
+                                                                                    setRejectMode("single");
+                                                                                    setShowRejectModal(true);
+                                                                                }}
+                                                                                className="inline-flex items-center cursor-pointer px-3 py-1.5 text-red-600 dark:text-red-300 hover:text-white bg-red-50 dark:bg-red-950/40 hover:bg-red-600 border border-red-500 rounded-lg transition text-xs shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                                                                            >
+                                                                                <TbCircleX className="h-3 w-3 mr-1" />
+                                                                                Reject
+                                                                            </button>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="text-xs text-gray-400 dark:text-slate-500">
+                                                                            {rowStatus.toLowerCase() === "pending" ? "Own request" : "Processed"}
+                                                                        </span>
+                                                                    )}
                                                                 </td>
                                                             )}
                                                         </tr>
@@ -771,16 +1020,20 @@ const Inbox = ({
 
             <RejectRequestModal
                 open={showRejectModal}
-                request={selectedRequest}
-                requests={selectedRequests}
+                request={rejectMode === "single" ? selectedRequest : null}
+                requests={rejectMode === "bulk" ? selectedRequests : []}
                 onClose={() => {
                     setShowRejectModal(false);
                     setSelectedRequest(null);
-                    setSelectedRequests([]);
                 }}
                 onSuccess={() => {
                     fetchRequests();
-                    setSelectedRequests([]);
+                    if (rejectMode === "bulk") {
+                        setSelectedRequests([]);
+                    } else if (selectedRequest) {
+                        const rejectedId = getEntityId(selectedRequest);
+                        setSelectedRequests((prev) => prev.filter((id) => id !== rejectedId));
+                    }
                 }}
             />
         </>

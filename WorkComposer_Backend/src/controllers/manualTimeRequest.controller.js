@@ -331,8 +331,12 @@ export const getRequests = async (req, res) => {
       query.requestedBy = callerUserId;
     }
 
-    if (req.query.status) {
-      query.status = req.query.status;
+    const normalizedStatus =
+      typeof req.query.status === "string"
+        ? req.query.status.trim().toLowerCase()
+        : "";
+    if (normalizedStatus && normalizedStatus !== "all") {
+      query.status = normalizedStatus;
     }
 
     const requests = await manualTimeRequestRepository.find(query, {
