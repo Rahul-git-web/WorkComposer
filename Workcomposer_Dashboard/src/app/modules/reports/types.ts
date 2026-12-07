@@ -5,11 +5,15 @@ export type ReportContentProps = {
         endDate: Date;
     };
 
-    selectedTeams: string[];
+    selectedTeams: any[];
 
     selectedUsers: any[];
 
     sortBy: string;
 
     order: string;
+
+    refreshKey?: number | undefined;
+
+    isRefreshing?: boolean | undefined;
 };

@@ -28,11 +28,35 @@ const EMPTY_SUMMARY: AttendanceSummary = {
     breakTime: "0h 0m",
 };
 
-const createAvatarIcon = (avatar: string) =>
+function escapeHtml(text: string): string {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function getUserInitials(user: any): string {
+    const first = String(user?.firstName || "").trim().charAt(0);
+    const last = String(user?.lastName || "").trim().charAt(0);
+    const combined = `${first}${last}`.trim();
+    if (combined) return combined.toUpperCase();
+    return (String(user?.email || "U").trim().charAt(0) || "U").toUpperCase();
+}
+
+const createAvatarIcon = (avatar: string, initials: string) =>
     L.divIcon({
-        html: `
+        html: avatar
+            ? `
             <div class="avatar-marker">
-                <img src="${avatar}" />
+                <img src="${escapeHtml(avatar)}" alt="${escapeHtml(initials)}" onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+                <span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:#4f46e5;color:#ffffff;font-weight:700;font-size:13px;border-radius:9999px;">${escapeHtml(initials)}</span>
+            </div>
+        `
+            : `
+            <div class="avatar-marker" style="background:#4f46e5;color:#ffffff;font-weight:700;font-size:13px;">
+                <span>${escapeHtml(initials)}</span>
             </div>
         `,
         className: "",
@@ -82,6 +106,33 @@ function FitBounds({ locations }: { locations: any[] }) {
 
         prevIdsRef.current = idsKey;
     }, [idsKey, map, locations]);
+
+    return null;
+}
+
+function MapResizeHandler() {
+    const map = useMap();
+
+    useEffect(() => {
+        const container = map.getContainer();
+        const handleResize = () => {
+            map.invalidateSize({ animate: false });
+        };
+
+        const rafId = window.requestAnimationFrame(handleResize);
+        let ro: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== "undefined" && container) {
+            ro = new ResizeObserver(handleResize);
+            ro.observe(container);
+        }
+        window.addEventListener("resize", handleResize);
+
+        return () => {
+            window.cancelAnimationFrame(rafId);
+            ro?.disconnect();
+            window.removeEventListener("resize", handleResize);
+        };
+    }, [map]);
 
     return null;
 }
@@ -192,19 +243,25 @@ const UserLocationMarker = memo(function UserLocationMarker({
                     {/* Pinned Header */}
                     <div className="shrink-0 flex items-center justify-between gap-2.5 px-3.5 py-3 border-b border-gray-200 dark:border-slate-700">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <img
-                                src={location.user.avatar}
-                                alt={`${location.user.firstName} ${location.user.lastName}`}
-                                className="w-9 h-9 rounded-full object-cover ring-2 ring-blue-500/20 dark:ring-blue-400/30 shrink-0"
-                            />
+                            {location.user?.avatar ? (
+                                <img
+                                    src={location.user.avatar}
+                                    alt={`${location.user?.firstName || ""} ${location.user?.lastName || ""}`.trim() || "Employee"}
+                                    className="w-9 h-9 rounded-full object-cover ring-2 ring-blue-500/20 dark:ring-blue-400/30 shrink-0"
+                                />
+                            ) : (
+                                <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold ring-2 ring-blue-500/20 dark:ring-blue-400/30 shrink-0">
+                                    {getUserInitials(location.user)}
+                                </div>
+                            )}
 
                             <div className="flex flex-col justify-center min-w-0">
                                 <h3 className="text-sm font-semibold leading-tight text-gray-900 dark:text-white truncate">
-                                    {location.user.firstName} {location.user.lastName}
+                                    {`${location.user?.firstName || ""} ${location.user?.lastName || ""}`.trim() || "Unknown User"}
                                 </h3>
 
                                 <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400 truncate">
-                                    {location.user.email}
+                                    {location.user?.email || ""}
                                 </p>
                             </div>
                         </div>
@@ -370,6 +427,11 @@ export default function LiveMap({
         [reportRange?.endDate, resolvedTimezone]
     );
 
+    const isLiveRange = useMemo(() => {
+        const todayStr = formatDateForApi(new Date(), resolvedTimezone);
+        return endDateParam >= todayStr;
+    }, [endDateParam, resolvedTimezone]);
+
     const [mapType, setMapType] = useState<"street" | "satellite">("street");
     const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
     const [summaryByUser, setSummaryByUser] = useState<Record<string, AttendanceSummary>>({});
@@ -379,11 +441,12 @@ export default function LiveMap({
     const abortControllerRef = useRef<AbortController | null>(null);
     const iconCache = useRef<Map<string, L.DivIcon>>(new Map());
 
-    const getAvatarIcon = useCallback((avatar: string) => {
-        if (!iconCache.current.has(avatar)) {
-            iconCache.current.set(avatar, createAvatarIcon(avatar));
+    const getAvatarIcon = useCallback((avatar: string, initials: string) => {
+        const cacheKey = `${avatar}|${initials}`;
+        if (!iconCache.current.has(cacheKey)) {
+            iconCache.current.set(cacheKey, createAvatarIcon(avatar, initials));
         }
-        return iconCache.current.get(avatar)!;
+        return iconCache.current.get(cacheKey)!;
     }, []);
 
     const [popupMaxWidth, setPopupMaxWidth] = useState(340);
@@ -419,6 +482,7 @@ export default function LiveMap({
                     params: {
                         startDate: startDateParam,
                         endDate: endDateParam,
+                        timezone: resolvedTimezone,
                     },
                     signal: controller.signal,
                 });
@@ -459,7 +523,7 @@ export default function LiveMap({
                 }
             }
         },
-        [startDateParam, endDateParam]
+        [startDateParam, endDateParam, resolvedTimezone]
     );
 
     const handleSelectUser = useCallback(
@@ -481,6 +545,10 @@ export default function LiveMap({
 
         fetchSummaryForUser(selectedUserId, false);
 
+        if (!isLiveRange) {
+            return;
+        }
+
         const interval = window.setInterval(() => {
             fetchSummaryForUser(selectedUserId, false);
         }, 5000);
@@ -488,7 +556,7 @@ export default function LiveMap({
         return () => {
             window.clearInterval(interval);
         };
-    }, [selectedUserId, startDateParam, endDateParam, fetchSummaryForUser]);
+    }, [selectedUserId, startDateParam, endDateParam, isLiveRange, fetchSummaryForUser]);
 
     useEffect(() => {
         return () => {
@@ -519,7 +587,7 @@ export default function LiveMap({
     }, [locations, selectedUserId, activeLocation]);
 
     return (
-        <section className="bg-gray-100 dark:bg-slate-900 pt-4 pb-6">
+        <section className="bg-gray-100 dark:bg-[#090F1D] pt-4 pb-6">
             <div className="overflow-hidden rounded-3xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm">
                 <div className="border-b border-gray-200 dark:border-[#22324D] px-5 py-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -531,9 +599,13 @@ export default function LiveMap({
                         </div>
 
                         <span
-                            className="inline-flex items-center rounded-full bg-emerald-100 dark:bg-emerald-900/60 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                                isLiveRange
+                                    ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                            }`}
                         >
-                            Live
+                            {isLiveRange ? "Live" : "Historical"}
                         </span>
                     </div>
                 </div>
@@ -555,7 +627,7 @@ export default function LiveMap({
                 </div>
 
                 <div className="px-2 py-2">
-                    <div className="relative h-[calc(100vh-20rem)] min-h-[30rem] overflow-hidden rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm">
+                    <div className="relative z-0 isolate h-[calc(100vh-20rem)] min-h-[30rem] overflow-hidden rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-sm">
 
                         <div className="absolute top-4 right-4 z-[1000]">
                             <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1E293B] overflow-hidden shadow-md">
@@ -599,6 +671,7 @@ export default function LiveMap({
                             dragging={true}
                             className="h-full w-full"
                         >
+                            <MapResizeHandler />
                             <FitBounds locations={locations} />
 
                             <TileLayer
@@ -633,11 +706,13 @@ export default function LiveMap({
                             <MarkerClusterGroup>
                                 {locations.map((location: any) => {
                                     const uid = String(location?.user?._id || location?.user?.id || "");
+                                    const avatar = location?.user?.avatar || "";
+                                    const initials = getUserInitials(location?.user);
                                     return (
                                         <UserLocationMarker
                                             key={uid || location._id}
                                             location={location}
-                                            icon={getAvatarIcon(location.user.avatar)}
+                                            icon={getAvatarIcon(avatar, initials)}
                                             summary={summaryByUser[uid]}
                                             isLoadingSummary={loadingUserId === uid}
                                             resolvedTimezone={resolvedTimezone}

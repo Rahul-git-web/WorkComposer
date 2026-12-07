@@ -35,12 +35,12 @@ type Props = {
         startDate: Date;
         endDate: Date;
     };
-    selectedTeams?: string[];
+    selectedTeams?: any[];
     selectedUsers?: any[];
     sortBy?: string;
     order?: string;
-    refreshKey?: number;
-    isRefreshing?: boolean;
+    refreshKey?: number | undefined;
+    isRefreshing?: boolean | undefined;
 };
 
 export default function LocationContainer({
@@ -60,31 +60,39 @@ export default function LocationContainer({
 
     useEffect(() => {
         let active = true;
+        const startDate = formatDateForApi(
+            reportRange?.startDate || new Date(),
+            timezone
+        );
+        const endDate = formatDateForApi(
+            reportRange?.endDate || new Date(),
+            timezone
+        );
+        const todayStr = formatDateForApi(new Date(), timezone);
+        const isLiveRange = endDate >= todayStr;
+
+        const teamIdsParam = (selectedTeams || [])
+            .map((t: any) => (typeof t === "string" ? t : t?._id || t?.id))
+            .filter(Boolean)
+            .join(",");
+        const userIdsParam = (selectedUsers || [])
+            .map((u: any) => (typeof u === "string" ? u : u?._id || u?.id))
+            .filter(Boolean)
+            .join(",");
 
         const fetchLocations = async (showSpinner: boolean) => {
             try {
                 if (showSpinner) {
                     setLoading(true);
                 }
-                const startDate = formatDateForApi(
-                    reportRange?.startDate || new Date(),
-                    timezone
-                );
-
-                const endDate = formatDateForApi(
-                    reportRange?.endDate || new Date(),
-                    timezone
-                );
 
                 const { data } = await API.get("/locations", {
                     params: {
                         startDate,
                         endDate,
-                        teams: selectedTeams.join(","),
-                        users: selectedUsers
-                            .map((u: any) => u?._id || u?.id)
-                            .filter(Boolean)
-                            .join(","),
+                        timezone,
+                        teams: teamIdsParam,
+                        users: userIdsParam,
                         sortBy,
                         order,
                     },
@@ -109,13 +117,15 @@ export default function LocationContainer({
 
         fetchLocations(true);
 
-        const interval = setInterval(() => {
-            fetchLocations(false);
-        }, 5000);
+        const interval = isLiveRange
+            ? setInterval(() => {
+                  fetchLocations(false);
+              }, 5000)
+            : null;
 
         return () => {
             active = false;
-            clearInterval(interval);
+            if (interval) clearInterval(interval);
         };
     }, [
         reportRange,
@@ -128,7 +138,7 @@ export default function LocationContainer({
     ]);
 
     return (
-        <div className="relative h-full">
+        <div className="relative z-0 h-full">
             <LiveMap
                 locations={locations}
                 reportRange={reportRange}

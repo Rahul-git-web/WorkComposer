@@ -6,6 +6,12 @@ import { getAvatarUrl } from "../utils/avatar.js";
 import { timeTrackingSettingsRepository, userRepository } from "../db/repositories/index.js";
 import resolveTrackingSettings from "../utils/resolveTrackingSettings.js";
 import { normalizeId } from "../security/effectiveAuthContext.js";
+import {
+  getZonedDayRange,
+  isValidTimezone,
+  normalizeTimezone,
+  resolveUserTimezone,
+} from "../utils/timezone.js";
 
 // SAVE LOCATION
 export const saveLocation = async (req, res) => {
@@ -135,36 +141,63 @@ export const getLocations = async (req, res) => {
       organization: req.user.organization,
     };
 
+    const rawTeamIds =
+      typeof teams === "string"
+        ? teams
+            .split(",")
+            .map((id) => id.trim())
+            .filter((id) => id && id !== "[object Object]")
+        : [];
+    const rawUserIds =
+      typeof users === "string"
+        ? users
+            .split(",")
+            .map((id) => id.trim())
+            .filter((id) => id && id !== "[object Object]")
+        : [];
+
     // Employees can only see themselves
     if (!canManageUsers) {
       query.user = req.user._id;
-    } else if (users?.trim()) {
-      query.user = {
-        $in: users.split(",").filter(Boolean),
-      };
-    }
-
-    // Team filter
-    if (canManageUsers && teams?.trim() && !users?.trim()) {
-      const teamIds = teams.split(",").filter(Boolean);
-
+    } else if (rawTeamIds.length > 0) {
       const teamUsers = await User.find({
         organization: req.user.organization,
         team: {
-          $in: teamIds,
+          $in: rawTeamIds,
         },
       }).select("_id");
 
+      const teamUserIds = teamUsers.map((u) => u._id.toString());
+
+      if (rawUserIds.length > 0) {
+        const userSet = new Set(rawUserIds);
+        query.user = {
+          $in: teamUserIds.filter((id) => userSet.has(id)),
+        };
+      } else {
+        query.user = {
+          $in: teamUsers.map((u) => u._id),
+        };
+      }
+    } else if (rawUserIds.length > 0) {
       query.user = {
-        $in: teamUsers.map((u) => u._id),
+        $in: rawUserIds,
       };
     }
 
-    // Date filter
+    // Zoned date filter
     if (startDate && endDate) {
+      const requestedTz = req.query?.timezone;
+      const effectiveTz =
+        requestedTz && isValidTimezone(requestedTz)
+          ? normalizeTimezone(requestedTz)
+          : resolveUserTimezone(req.user, req);
+      const { start } = getZonedDayRange(String(startDate).trim(), effectiveTz);
+      const { end } = getZonedDayRange(String(endDate).trim(), effectiveTz);
+
       query.trackedAt = {
-        $gte: new Date(startDate),
-        $lte: new Date(`${endDate}T23:59:59.999Z`),
+        $gte: start,
+        $lt: end,
       };
     }
 
@@ -178,7 +211,7 @@ export const getLocations = async (req, res) => {
       });
 
     for (const record of records) {
-      if (record.user) {
+      if (record?.user) {
         record.user.avatar = getAvatarUrl(record.user.avatar);
       }
     }
@@ -187,6 +220,7 @@ export const getLocations = async (req, res) => {
     const seenUsers = new Set();
 
     for (const record of records) {
+      if (!record?.user?._id) continue;
       const userId = record.user._id.toString();
 
       if (seenUsers.has(userId)) continue;

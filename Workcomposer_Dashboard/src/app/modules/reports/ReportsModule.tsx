@@ -185,6 +185,8 @@ export default function ReportsModule() {
                 selectedUsers={selectedUsers}
                 sortBy={sortBy}
                 order={order}
+                refreshKey={refreshKey}
+                isRefreshing={isRefreshing}
             />
         ),
     };
@@ -222,7 +224,7 @@ export default function ReportsModule() {
 
                 <div className="flex-1 flex flex-col min-h-0">
                     {activeReport !== "home" && (
-                        <div className="shrink-0">
+                        <div className="relative z-30 shrink-0">
                             <div className="px-4 sm:px-6 lg:px-8">
                                 <OverviewHeader
                                     date={date}

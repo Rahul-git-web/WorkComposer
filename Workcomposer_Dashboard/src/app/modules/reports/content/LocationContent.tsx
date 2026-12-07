@@ -9,6 +9,8 @@ export default function LocationContent({
     selectedUsers,
     sortBy,
     order,
+    refreshKey,
+    isRefreshing,
 }: ReportContentProps) {
     return (
         <LocationContainer
@@ -17,6 +19,8 @@ export default function LocationContent({
             selectedUsers={selectedUsers}
             sortBy={sortBy}
             order={order}
+            refreshKey={refreshKey}
+            isRefreshing={isRefreshing}
         />
     );
 }
