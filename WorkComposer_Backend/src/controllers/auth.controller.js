@@ -9,6 +9,7 @@ import {
   generateRefreshToken,
 } from "../utils/generateTokens.js";
 import sendEmail from "../utils/sendEmail.js";
+import { sanitizeErrorDetails } from "../utils/sendErrorResponse.js";
 
 let sendEmailTransport = sendEmail;
 export const setSendEmailTransportForTesting = (fn) => {
@@ -905,7 +906,17 @@ export const resendVerification = async (req, res) => {
     user.verificationToken = verificationToken;
     user.verificationTokenExpire = Date.now() + 24 * 60 * 60 * 1000;
 
-    await user.save();
+    try {
+      await user.save();
+    } catch (saveErr) {
+      console.error("DB SAVE ERROR (resendVerification):", {
+        code: saveErr?.code || null,
+        message: sanitizeErrorDetails(saveErr),
+      });
+      return res.status(500).json({
+        message: "Server error",
+      });
+    }
 
     const verifyUrl = `${resolveApiBaseUrl()}/api/auth/verify/${verificationToken}`;
 
@@ -914,17 +925,35 @@ export const resendVerification = async (req, res) => {
       firstName: user.firstName,
     });
 
-    await sendEmailTransport(user.email, "Verify your email", html);
+    try {
+      await sendEmailTransport(user.email, "Verify your email", html);
+    } catch (emailErr) {
+      const rawBody = emailErr?.body ?? emailErr?.response?.body ?? emailErr?.response?.data ?? null;
+      console.error("EMAIL DELIVERY ERROR (resendVerification):", {
+        statusCode: emailErr?.statusCode || emailErr?.status || null,
+        code:
+          emailErr?.code ||
+          emailErr?.body?.code ||
+          emailErr?.response?.body?.code ||
+          emailErr?.response?.data?.code ||
+          null,
+        message: sanitizeErrorDetails(emailErr),
+        body: rawBody ? sanitizeErrorDetails(rawBody) : null,
+      });
+      return res.status(503).json({
+        message: "Unable to send verification email right now. Please try again shortly.",
+      });
+    }
 
     return res.json({
       message: "Verification email sent again",
     });
   } catch (err) {
-    console.error(
-      "EMAIL DELIVERY ERROR (resendVerification):",
-      err?.statusCode || err?.status || "",
-      err?.message || err,
-    );
+    console.error("RESEND VERIFICATION ERROR:", {
+      statusCode: err?.statusCode || err?.status || null,
+      code: err?.code || null,
+      message: sanitizeErrorDetails(err),
+    });
     return res.status(500).json({
       message: "Server error",
     });

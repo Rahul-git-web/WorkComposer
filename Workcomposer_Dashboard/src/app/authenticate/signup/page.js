@@ -201,7 +201,7 @@ const FreeTrialFormContent = () => {
         confirmPassword: "",
       });
 
-      router.push(`/authenticate/verify-mail?email=${email}`);
+      router.push(`/authenticate/verify-mail?email=${encodeURIComponent(email)}`);
     } catch (err) {
       toast.error(err.response?.data?.message || "Something went wrong");
     } finally {

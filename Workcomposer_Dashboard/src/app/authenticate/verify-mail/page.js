@@ -17,18 +17,26 @@ const MailVerifyContent = () => {
 
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-
+  const [error, setError] = useState("");
 
   const handleResend = async () => {
-    setLoading(true);
     setMessage("");
+    setError("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError("Email address is missing. Please return to sign up or sign in again.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
-      const res = await API.post("/auth/resend-verification", { email });
+      const res = await API.post("/auth/resend-verification", { email: trimmedEmail });
 
       setMessage(res.data.message || "Verification email sent again!");
     } catch (err) {
-      setMessage(err.response?.data?.message || "Failed to resend email");
+      setError(err.response?.data?.message || "Failed to resend email");
     } finally {
       setLoading(false);
     }
@@ -73,6 +81,15 @@ const MailVerifyContent = () => {
             {message && (
               <div className="text-center text-sm text-green-600 dark:text-green-400 mb-3">
                 {message}
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="text-center text-sm text-red-600 dark:text-red-400 mb-3"
+              >
+                {error}
               </div>
             )}
 
