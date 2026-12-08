@@ -68,6 +68,7 @@ const SignInContent = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(oauthRequiresTwoFactor);
   const [otp, setOtp] = useState("");
+  const [isResendingCode, setIsResendingCode] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
@@ -101,10 +102,80 @@ const SignInContent = () => {
     });
   };
 
+  const handleBackToSignIn = () => {
+    if (isLoggingIn || isResendingCode) return;
+    setRequiresTwoFactor(false);
+    setOtp("");
+    if (oauthRequiresTwoFactor) {
+      router.replace("/authenticate/login");
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (isResendingCode || isLoggingIn || !formData.email || !formData.password) {
+      return;
+    }
+
+    setIsResendingCode(true);
+    try {
+      const csrfReady = await ensureCsrfToken();
+      if (!csrfReady) {
+        toast.error("Unable to initialize secure session. Please refresh the page.");
+        return;
+      }
+
+      const electronAPI =
+        typeof window !== "undefined" ? window.electronAPI : null;
+      const deviceId = electronAPI?.getDeviceId
+        ? await electronAPI.getDeviceId().catch(() => undefined)
+        : undefined;
+
+      const res = await API.post("/auth/login", {
+        ...formData,
+        ...(electronAPI ? { client: "desktop", ...(deviceId ? { deviceId } : {}) } : {}),
+      });
+
+      if (res.data?.requiresTwoFactor) {
+        setOtp("");
+        toast.success("A new verification code has been sent to your email.");
+        return;
+      }
+
+      if (electronAPI && res.data?.accessToken) {
+        await electronAPI.saveToken(res.data.accessToken, res.data.refreshToken);
+      }
+
+      if (res.data?.accessToken) {
+        void reconnectSocketWithToken(res.data.accessToken);
+        toast.success("Signed in successfully!");
+        if (electronAPI) {
+          router.replace("/desktop");
+        } else {
+          router.push(getSafeRedirectUrl(returnUrlParam));
+        }
+      }
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message ||
+        "Unable to resend verification code. Please try again.",
+      );
+    } finally {
+      setIsResendingCode(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (isLoggingIn) return;
+    if (isLoggingIn || isResendingCode) return;
+
+    if (requiresTwoFactor) {
+      const cleanOtp = otp.replace(/\D/g, "").slice(0, 6);
+      if (cleanOtp.length !== 6) {
+        toast.error("Please enter the 6-digit verification code.");
+        return;
+      }
+    }
 
     setIsLoggingIn(true);
 
@@ -129,10 +200,11 @@ const SignInContent = () => {
       : undefined;
 
     if (requiresTwoFactor) {
+      const cleanOtp = otp.replace(/\D/g, "").slice(0, 6);
       try {
         const res = await API.post("/auth/verify-two-factor", {
           email: formData.email,
-          otp,
+          otp: cleanOtp,
           ...(electronAPI ? { client: "desktop", ...(deviceId ? { deviceId } : {}) } : {}),
         });
 
@@ -230,7 +302,7 @@ const SignInContent = () => {
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-indigo-600"></div>
 
             {verified && (
-              <p className="text-green-600 text-center mb-4">
+              <p className="text-green-600 dark:text-green-400 text-center mb-4">
                 Email verified successfully ✅
               </p>
             )}
@@ -259,7 +331,7 @@ const SignInContent = () => {
                     tabIndex={1}
                     value={formData.email}
                     onChange={handleChange}
-                    className="block w-full rounded-lg border-0 py-2 pl-12 pr-4 text-gray-900 dark:text-white bg-white dark:bg-[#1E293B] shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-700 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 transition-all duration-200"
+                    className="block w-full rounded-lg border-0 py-2 pl-12 pr-4 text-gray-900 dark:text-white bg-white dark:bg-[#1E293B] shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-700 placeholder:text-gray-400 dark:placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed sm:text-sm sm:leading-6 transition-all duration-200"
                   />
                   <div id="email-description" className="sr-only">
                     Enter your email address to sign in
@@ -271,7 +343,7 @@ const SignInContent = () => {
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="password"
-                    className="block text-sm font-medium leading-6 text-gray-900"
+                    className="block text-sm font-medium leading-6 text-gray-900 dark:text-gray-200"
                   >
                     Password
                   </label>
@@ -281,7 +353,7 @@ const SignInContent = () => {
                       onClick={() =>
                         router.push("/authenticate/forgot-password")
                       }
-                      className="font-semibold text-indigo-600 hover:text-indigo-500 transition-colors duration-200"
+                      className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors duration-200"
                     >
                       Forgot password?
                     </button>
@@ -305,12 +377,12 @@ const SignInContent = () => {
                     tabIndex={2}
                     value={formData.password}
                     onChange={handleChange}
-                    className="block w-full rounded-lg border-0 py-2 pl-12 pr-4 text-gray-900 dark:text-white bg-white dark:bg-[#1E293B] shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-700 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 transition-all duration-200"
+                    className="block w-full rounded-lg border-0 py-2 pl-12 pr-4 text-gray-900 dark:text-white bg-white dark:bg-[#1E293B] shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-700 placeholder:text-gray-400 dark:placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed sm:text-sm sm:leading-6 transition-all duration-200"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition-colors duration-200"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors duration-200"
                     aria-label={
                       showPassword ? "Hide password" : "Show password"
                     }
@@ -332,7 +404,7 @@ const SignInContent = () => {
                 <div>
                   <label
                     htmlFor="otp"
-                    className="block text-sm font-medium leading-6 text-gray-900"
+                    className="block text-sm font-medium leading-6 text-gray-900 dark:text-gray-200"
                   >
                     Verification Code
                   </label>
@@ -342,24 +414,51 @@ const SignInContent = () => {
                       id="otp"
                       type="text"
                       inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="one-time-code"
+                      autoFocus
                       maxLength={6}
                       placeholder="Enter 6-digit code"
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value)}
-                      className="block w-full rounded-lg border-0 py-2 px-4 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 transition-all duration-200"
+                      onChange={(e) =>
+                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      className="block w-full rounded-lg border-0 py-2 px-4 bg-white dark:bg-[#1E293B] text-gray-900 dark:text-white caret-indigo-600 dark:caret-white shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-700 placeholder:text-gray-400 dark:placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 tracking-widest transition-all duration-200"
                     />
                   </div>
 
-                  <p className="mt-2 text-sm text-gray-500">
+                  <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
                     We&apos;ve sent a verification code to your email.
                   </p>
+
+                  <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                    <button
+                      type="button"
+                      disabled={isLoggingIn || isResendingCode}
+                      onClick={handleBackToSignIn}
+                      className="font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      Back to Sign In
+                    </button>
+
+                    {formData.email && formData.password && (
+                      <button
+                        type="button"
+                        disabled={isLoggingIn || isResendingCode}
+                        onClick={handleResendCode}
+                        className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        {isResendingCode ? "Sending..." : "Resend code"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
               <div>
                 <button
                   type="submit"
-                  disabled={isLoggingIn}
+                  disabled={isLoggingIn || isResendingCode}
                   className="flex w-full justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-indigo-500 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-70"
                   aria-live="polite"
                   tabIndex={10}
@@ -387,11 +486,11 @@ const SignInContent = () => {
                 className="absolute inset-0 flex items-center"
                 aria-hidden="true"
               >
-                <div className="w-full border-t border-gray-200"></div>
+                <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
               </div>
 
               <div className="relative flex justify-center text-sm font-medium">
-                <span className="bg-white px-6 text-gray-500">
+                <span className="bg-white dark:bg-[#0F172A] px-6 text-gray-500 dark:text-gray-400">
                   Or continue with
                 </span>
               </div>
@@ -404,7 +503,7 @@ const SignInContent = () => {
                   const suffix = isDesktop ? "?client=desktop" : "";
                   window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/google${suffix}`;
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-gray-800 ring-1 ring-gray-200 hover:bg-gray-800 hover:ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 active:bg-gray-100 transition-all duration-200 shadow-sm"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white dark:bg-[#1E293B] px-3 py-2 text-sm font-medium text-gray-800 dark:text-gray-200 ring-1 ring-gray-200 dark:ring-gray-700 hover:bg-gray-800 hover:text-white dark:hover:bg-[#273549] hover:ring-gray-300 dark:hover:ring-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 active:bg-gray-100 dark:active:bg-[#1E293B] transition-all duration-200 shadow-sm cursor-pointer"
                 tabIndex={11}
               >
                 <FcGoogle className="w-5 h-5" aria-hidden="true" />
@@ -417,7 +516,7 @@ const SignInContent = () => {
                   const suffix = isDesktop ? "?client=desktop" : "";
                   window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/microsoft${suffix}`;
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-gray-800 ring-1 ring-gray-200 hover:bg-gray-800 hover:ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 active:bg-gray-100 transition-all duration-200 shadow-sm"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white dark:bg-[#1E293B] px-3 py-2 text-sm font-medium text-gray-800 dark:text-gray-200 ring-1 ring-gray-200 dark:ring-gray-700 hover:bg-gray-800 hover:text-white dark:hover:bg-[#273549] hover:ring-gray-300 dark:hover:ring-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 active:bg-gray-100 dark:active:bg-[#1E293B] transition-all duration-200 shadow-sm cursor-pointer"
                 tabIndex={12}
               >
                 <Image src={Microsoft} alt="Microsoft" width={20} />
@@ -430,7 +529,7 @@ const SignInContent = () => {
                   const suffix = isDesktop ? "?client=desktop" : "";
                   window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/apple${suffix}`;
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-gray-800 ring-1 ring-gray-200 hover:bg-gray-800 hover:ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 active:bg-gray-100 transition-all duration-200 shadow-sm"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white dark:bg-[#1E293B] px-3 py-2 text-sm font-medium text-gray-800 dark:text-gray-200 ring-1 ring-gray-200 dark:ring-gray-700 hover:bg-gray-800 hover:text-white dark:hover:bg-[#273549] hover:ring-gray-300 dark:hover:ring-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 active:bg-gray-100 dark:active:bg-[#1E293B] transition-all duration-200 shadow-sm cursor-pointer"
                 tabIndex={13}
               >
                 <FaApple className="w-5 h-5" aria-hidden="true" />
@@ -442,11 +541,11 @@ const SignInContent = () => {
 
         {!isDesktop && (
           <div className="mt-6 text-center animate-fadeIn">
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-gray-600 dark:text-gray-400">
               Not a member yet?{" "}
               <button
                 onClick={() => router.push("/authenticate/signup")}
-                className="font-semibold text-indigo-600 hover:text-indigo-500 transition-colors duration-200 inline-flex items-center group"
+                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors duration-200 inline-flex items-center group"
               >
                 {" "}
                 Start a 7 day trial
@@ -454,7 +553,7 @@ const SignInContent = () => {
               </button>
             </p>
 
-            <p className="mt-2 text-xs text-gray-500">
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
               {" "}
               © 2026 WorkComposer. All rights reserved.{" "}
             </p>
