@@ -719,6 +719,22 @@ function resetInputCounters() {
   screenshotMouseMoves = 0;
 }
 
+function resetScreenshotCounters() {
+  screenshotKeyPresses = 0;
+  screenshotMouseClicks = 0;
+  screenshotMouseMoves = 0;
+}
+
+function computeWeightedScreenshotScore(keysVal, clicksVal, movesVal) {
+  const keys = Math.max(0, Number(keysVal) || 0);
+  const clicks = Math.max(0, Number(clicksVal) || 0);
+  const moves = Math.max(0, Number(movesVal) || 0);
+  const weightedActions = keys + clicks * 2 + moves * 0.25;
+  const freqMinutes = Number(trackingSettings?.screenCapture?.screenshotFrequency) || 5;
+  const saturationTarget = Math.max(100, freqMinutes * 40);
+  return Math.min(100, Math.max(0, Math.round((weightedActions / saturationTarget) * 100)));
+}
+
 uIOhook.on("click", () => {
   devLog("CLICK DETECTED");
 
@@ -746,8 +762,8 @@ let lastMouseMoveUpdate = 0;
 uIOhook.on("mousemove", () => {
   const now = Date.now();
 
-  // Update at most once every 500ms
-  if (now - lastMouseMoveUpdate < 500) return;
+  // Throttle mousemove sampling to once every 1000ms
+  if (now - lastMouseMoveUpdate < 1000) return;
 
   devLog("MOUSE MOVE");
 
@@ -1963,11 +1979,10 @@ async function uploadScreenshot(
       payload.mouseMoves !== undefined
         ? payload.mouseMoves
         : screenshotMouseMoves;
-    const totalActions = Math.max(0, keyPresses + mouseClicks + mouseMoves);
     const rawActivityScore =
       payload.activityScore !== undefined
         ? Number(payload.activityScore)
-        : Math.round((totalActions / 50) * 100);
+        : computeWeightedScreenshotScore(keyPresses, mouseClicks, mouseMoves);
     const activityScore = Number.isFinite(rawActivityScore)
       ? Math.min(100, Math.max(0, Math.round(rawActivityScore)))
       : 0;
@@ -2006,9 +2021,7 @@ async function uploadScreenshot(
 
     if (response.status === 200 || response.status === 201) {
       if (!metadata) {
-        screenshotKeyPresses = 0;
-        screenshotMouseClicks = 0;
-        screenshotMouseMoves = 0;
+        resetScreenshotCounters();
       }
       return true;
     }
@@ -2108,6 +2121,7 @@ async function captureScreenshot() {
   try {
     if (!trackingSettings?.screenCapture?.enabled) {
       devLog("SCREENSHOTS DISABLED");
+      resetScreenshotCounters();
       return;
     }
 
@@ -2118,6 +2132,7 @@ async function captureScreenshot() {
       if (!readiness.ok) {
         lastCapturePauseReason = readiness.reason;
         devLog(`[SAFE-RETAIN] Screenshot capture paused (${readiness.reason}):`, readiness.warning || readiness.reason);
+        resetScreenshotCounters();
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send("screenshot-capture-paused", readiness);
         }
@@ -2162,11 +2177,11 @@ async function captureScreenshot() {
     await blurScreenshot(filePath);
 
     const activeApp = await getActiveApp();
-    const totalActions = Math.max(
-      0,
-      screenshotKeyPresses + screenshotMouseClicks + screenshotMouseMoves,
+    const activityScore = computeWeightedScreenshotScore(
+      screenshotKeyPresses,
+      screenshotMouseClicks,
+      screenshotMouseMoves,
     );
-    const activityScore = Math.min(100, Math.max(0, Math.round((totalActions / 50) * 100)));
     const shotId = `shot_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
 
     const metadata = {
@@ -2200,17 +2215,13 @@ async function captureScreenshot() {
       devLog("SCREENSHOT UPLOAD FAILED — ENQUEUEING IN OFFLINE QUEUE");
       try {
         offlineQueue.enqueueScreenshot(filePath, metadata, { id: shotId });
-        screenshotKeyPresses = 0;
-        screenshotMouseClicks = 0;
-        screenshotMouseMoves = 0;
+        resetScreenshotCounters();
         try {
           fs.unlinkSync(filePath);
         } catch {}
       } catch (queueErr) {
         logError(queueErr, "OFFLINE QUEUE ENQUEUE");
-        screenshotKeyPresses = 0;
-        screenshotMouseClicks = 0;
-        screenshotMouseMoves = 0;
+        resetScreenshotCounters();
         // Rescue screenshot to durable storage before any cleanup only if not storage exhaustion or backpressure
         if (queueErr.code !== "OFFLINE_QUEUE_FULL" && queueErr.code !== "INSUFFICIENT_HOST_STORAGE") {
           try {
@@ -2229,6 +2240,7 @@ async function captureScreenshot() {
       scheduleOfflineQueueRetry();
     }
   } catch (err) {
+    resetScreenshotCounters();
     logError(err, "SCREENSHOT CAPTURE");
   }
 }
@@ -3135,6 +3147,24 @@ app.whenReady().then(async () => {
     };
 
     sleepStartedAt = null;
+  });
+
+  powerMonitor.on("lock-screen", () => {
+    devLog("SCREEN LOCKED");
+
+    if (!isTracking || isOnBreak) return;
+
+    lastBreakContext = {
+      projectId: currentProjectId || null,
+      taskId: currentTaskId || null,
+    };
+    stopTracking({ isBreak: true });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("auto-stop-tracking", {
+        reason: "lock-screen",
+        isBreak: true,
+      });
+    }
   });
 
   tray = new Tray(path.join(__dirname, "../assets/workcomposer-tray.png"));

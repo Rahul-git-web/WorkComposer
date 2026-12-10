@@ -25,6 +25,7 @@ import { generateDailyWorkReport } from "../services/dailyReport.service.js";
 import { sendDailyWorkReportEmail } from "../services/dailyWorkReportEmail.service.js";
 import { generateTeamDayObservations } from "../services/teamDayIntelligence.service.js";
 import { normalizeId } from "../security/effectiveAuthContext.js";
+import { computeCanonicalDailyActivity } from "./activity.controller.js";
 
 const formatTime = (seconds) => {
   if (!seconds || isNaN(seconds)) return "0h 0m";
@@ -516,9 +517,12 @@ export const getAttendanceData = async (req, res) => {
             const dayTelemetry = computeDayActivityBucketsAndScore({
               screenshots: screenshotsByUser.get(userTargetId) || [],
               activities: activitiesByUser.get(userTargetId) || [],
+              sessions: userAllSessions,
               dayStart: periodStart,
               dayEnd: periodEnd,
+              dateString: startDate,
               timezone,
+              evalNow,
             });
             activityBuckets = dayTelemetry.activityBuckets;
             userActivityScore = dayTelemetry.activityScore;
@@ -552,9 +556,12 @@ export const getAttendanceData = async (req, res) => {
               const prevTelemetry = computeDayActivityBucketsAndScore({
                 screenshots: combinedHistShots,
                 activities: combinedHistActs,
+                sessions: combinedHistSessions,
                 dayStart: prevRange.start,
                 dayEnd: prevRange.end,
+                dateString: prevDateStr,
                 timezone,
+                evalNow,
               });
               prevDayActivityScore = prevTelemetry.activityScore;
               workSecondsDelta = prevDayWorkSeconds > 0 ? workSeconds - prevDayWorkSeconds : null;
@@ -571,9 +578,12 @@ export const getAttendanceData = async (req, res) => {
               const bTelemetry = computeDayActivityBucketsAndScore({
                 screenshots: combinedHistShots,
                 activities: combinedHistActs,
+                sessions: combinedHistSessions,
                 dayStart: bRange.start,
                 dayEnd: bRange.end,
+                dateString: bDate,
                 timezone,
+                evalNow,
               });
               if (typeof bTelemetry.activityScore === "number") {
                 histScoreSum += bTelemetry.activityScore;
@@ -743,103 +753,32 @@ function dedupeById(items) {
 function computeDayActivityBucketsAndScore({
   screenshots = [],
   activities = [],
+  sessions = [],
   dayStart,
   dayEnd,
+  dateString = null,
   timezone,
+  evalNow = new Date(),
 }) {
-  const tz = isValidTimezone(timezone) ? normalizeTimezone(timezone) : FALLBACK_TIMEZONE;
-  const tzFormatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    hour: "numeric",
-    minute: "numeric",
-    hourCycle: "h23",
+  const { activityBuckets, activityScore } = computeCanonicalDailyActivity({
+    screenshots,
+    activities,
+    sessions,
+    dayStart,
+    dayEnd,
+    dateString,
+    timezone,
+    evalNow,
   });
 
-  const toBucketKey = (dateObj) => {
-    const parts = tzFormatter.formatToParts(dateObj);
-    const hour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
-    const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
-    return `${hour}:${minute < 30 ? "00" : "30"}`;
-  };
-
-  const screenshotBucketMap = {};
-  for (const shot of screenshots) {
-    if (!shot?.capturedAt) continue;
-    const dateObj = new Date(shot.capturedAt);
-    if (isNaN(dateObj.getTime()) || dateObj < dayStart || dateObj >= dayEnd) continue;
-    const bucketKey = toBucketKey(dateObj);
-    if (!screenshotBucketMap[bucketKey]) {
-      screenshotBucketMap[bucketKey] = { total: 0, count: 0 };
-    }
-    const rawShotScore = Number(shot.activityScore);
-    screenshotBucketMap[bucketKey].total += Number.isFinite(rawShotScore)
-      ? Math.min(100, Math.max(0, rawShotScore))
-      : 0;
-    screenshotBucketMap[bucketKey].count += 1;
-  }
-
-  const activityEventsByBucket = {};
-  for (const act of activities) {
-    const actTime =
-      act?.eventTimestamp ||
-      act?.telemetry?.firstObservedAt ||
-      act?.telemetry?.measuredStart ||
-      act?.createdAt;
-    if (!actTime) continue;
-    const dateObj = new Date(actTime);
-    if (isNaN(dateObj.getTime()) || dateObj < dayStart || dateObj >= dayEnd) continue;
-    const bucketKey = toBucketKey(dateObj);
-    if (!activityEventsByBucket[bucketKey]) {
-      activityEventsByBucket[bucketKey] = { totalActions: 0, eventCount: 0 };
-    }
-    const actions = (act.keyPresses || 0) + (act.mouseClicks || 0) + (act.mouseMoves || 0);
-    activityEventsByBucket[bucketKey].totalActions += actions;
-    activityEventsByBucket[bucketKey].eventCount += 1;
-  }
-
-  const allBucketTimes = new Set([
-    ...Object.keys(activityEventsByBucket),
-    ...Object.keys(screenshotBucketMap),
-  ]);
-
-  if (allBucketTimes.size === 0) {
+  if (!Array.isArray(activityBuckets) || activityBuckets.length === 0) {
     return { activityBuckets: undefined, activityScore: null };
   }
 
-  const activityBuckets = Array.from(allBucketTimes)
-    .map((time) => {
-      let value = 0;
-      if (screenshotBucketMap[time]) {
-        const data = screenshotBucketMap[time];
-        value = Math.round(data.total / data.count);
-      } else if (activityEventsByBucket[time]) {
-        const data = activityEventsByBucket[time];
-        const avgActionsPerEvent = data.totalActions / (data.eventCount || 1);
-        const score = Math.min(Math.round((avgActionsPerEvent / 30) * 100), 100);
-        value = Math.max(score, data.totalActions > 0 ? 10 : 0);
-      }
-      return { time, value };
-    })
-    .sort((a, b) => {
-      const [ah, am] = a.time.split(":").map(Number);
-      const [bh, bm] = b.time.split(":").map(Number);
-      return ah * 60 + am - (bh * 60 + bm);
-    });
-
-  const activityScore =
-    activityBuckets.length > 0
-      ? Math.min(
-          100,
-          Math.max(
-            0,
-            Math.round(
-              activityBuckets.reduce((sum, item) => sum + item.value, 0) / activityBuckets.length,
-            ),
-          ),
-        )
-      : 0;
-
-  return { activityBuckets, activityScore };
+  return {
+    activityBuckets: activityBuckets.map(({ time, value }) => ({ time, value })),
+    activityScore,
+  };
 }
 
 /**

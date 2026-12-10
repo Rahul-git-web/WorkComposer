@@ -15,10 +15,250 @@ import { isDuplicateKeyError } from "../db/errors.js";
 import {
   resolveUserTimezone,
   getZonedDayRange,
+  getZonedDateTime,
   getTodayInTimezone,
   getDateInTimezone,
   calculateIntervalOverlap,
+  isValidTimezone,
+  normalizeTimezone,
+  FALLBACK_TIMEZONE,
 } from "../utils/timezone.js";
+
+const clampActivityPercent = (val) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.min(100, Math.max(0, Math.round(num))) : 0;
+};
+
+const safeNonNegativeCount = (val) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.max(0, num) : 0;
+};
+
+/**
+ * Computes weighted effort for a single 10-second Activity interval:
+ *   keyPresses (1x) + mouseClicks (2x) + mouseMoves (0.25x)
+ */
+export const computeWeightedIntervalEffort = (act) => {
+  const keys = safeNonNegativeCount(act?.keyPresses);
+  const clicks = safeNonNegativeCount(act?.mouseClicks);
+  const moves = safeNonNegativeCount(act?.mouseMoves);
+  return {
+    keys,
+    clicks,
+    moves,
+    rawActions: keys + clicks + moves,
+    weightedEffort: keys + clicks * 2 + moves * 0.25,
+  };
+};
+
+/**
+ * An interval counts as active when weighted effort >= 2 or raw actions >= 3.
+ */
+export const isActivityIntervalActive = (act) => {
+  const { rawActions, weightedEffort } = computeWeightedIntervalEffort(act);
+  return weightedEffort >= 2 || rawActions >= 3;
+};
+
+/**
+ * Computes canonical bucket score combining 10-second active-interval coverage
+ * and screenshot scores without any artificial 10% floor.
+ */
+export const computeCanonicalBucketScore = ({
+  shotSum = 0,
+  shotCount = 0,
+  activeIntervals = 0,
+  eventCount = 0,
+  totalWeightedEffort = 0,
+} = {}) => {
+  const hasShots = shotCount > 0;
+  const hasEvents = eventCount > 0;
+
+  let intervalScore = null;
+  if (hasEvents) {
+    if (activeIntervals > 0) {
+      intervalScore = clampActivityPercent((activeIntervals / eventCount) * 100);
+    } else if (totalWeightedEffort > 0) {
+      const avgEffort = totalWeightedEffort / eventCount;
+      intervalScore = Math.min(9, Math.max(0, Math.round((avgEffort / 2) * 10)));
+    } else {
+      intervalScore = 0;
+    }
+  }
+
+  const shotScore = hasShots ? clampActivityPercent(shotSum / shotCount) : null;
+
+  if (intervalScore !== null && shotScore !== null) {
+    return clampActivityPercent(intervalScore * 0.7 + shotScore * 0.3);
+  }
+  if (intervalScore !== null) {
+    return intervalScore;
+  }
+  if (shotScore !== null) {
+    return shotScore;
+  }
+  return 0;
+};
+
+/**
+ * Canonical single-day 30-minute bucketed activity rollup used across reports & endpoints.
+ * Factors silent tracked 30-minute work buckets (workSeconds > 0 with no active telemetry) as 0%.
+ */
+export const computeCanonicalDailyActivity = ({
+  screenshots = [],
+  activities = [],
+  sessions = [],
+  dayStart = null,
+  dayEnd = null,
+  dateString = null,
+  timezone = FALLBACK_TIMEZONE,
+  evalNow = new Date(),
+} = {}) => {
+  const tz = isValidTimezone(timezone) ? normalizeTimezone(timezone) : FALLBACK_TIMEZONE;
+  const tzFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  });
+
+  const toBucketKey = (dateObj) => {
+    const parts = tzFormatter.formatToParts(dateObj);
+    const hour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
+    const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
+    return `${hour}:${minute < 30 ? "00" : "30"}`;
+  };
+
+  const buckets = new Map();
+  const ensureBucket = (key) => {
+    let entry = buckets.get(key);
+    if (!entry) {
+      entry = {
+        time: key,
+        shotSum: 0,
+        shotCount: 0,
+        activeIntervals: 0,
+        eventCount: 0,
+        totalWeightedEffort: 0,
+        workSeconds: 0,
+        workMinutes: 0,
+      };
+      buckets.set(key, entry);
+    }
+    return entry;
+  };
+
+  for (const shot of screenshots || []) {
+    if (!shot?.capturedAt) continue;
+    const dateObj = new Date(shot.capturedAt);
+    if (isNaN(dateObj.getTime())) continue;
+    if (dayStart && dateObj < dayStart) continue;
+    if (dayEnd && dateObj >= dayEnd) continue;
+    const entry = ensureBucket(toBucketKey(dateObj));
+    const rawScore = Number(shot.activityScore);
+    entry.shotSum += Number.isFinite(rawScore) ? clampActivityPercent(rawScore) : 0;
+    entry.shotCount += 1;
+  }
+
+  for (const act of activities || []) {
+    const actTime =
+      act?.eventTimestamp ||
+      act?.telemetry?.firstObservedAt ||
+      act?.telemetry?.measuredStart ||
+      act?.createdAt;
+    if (!actTime) continue;
+    const dateObj = new Date(actTime);
+    if (isNaN(dateObj.getTime())) continue;
+    if (dayStart && dateObj < dayStart) continue;
+    if (dayEnd && dateObj >= dayEnd) continue;
+
+    const entry = ensureBucket(toBucketKey(dateObj));
+    const { weightedEffort } = computeWeightedIntervalEffort(act);
+    entry.totalWeightedEffort += weightedEffort;
+    entry.eventCount += 1;
+    if (isActivityIntervalActive(act)) {
+      entry.activeIntervals += 1;
+    }
+  }
+
+  const workSessions = (sessions || []).filter((s) => s && s.type === "work");
+  if (workSessions.length > 0 && dayStart && dayEnd) {
+    const resolvedDate =
+      typeof dateString === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateString.trim())
+        ? dateString.trim()
+        : getDateInTimezone(dayStart, tz);
+
+    for (let hour = 0; hour < 24; hour++) {
+      for (const minute of [0, 30]) {
+        const hh = String(hour).padStart(2, "0");
+        const mm = minute === 0 ? "00" : "30";
+        const slotStart = getZonedDateTime(`${resolvedDate}T${hh}:${mm}:00.000`, tz);
+        if (slotStart >= evalNow || slotStart >= dayEnd) continue;
+        const slotEnd = new Date(Math.min(slotStart.getTime() + 30 * 60 * 1000, dayEnd.getTime()));
+
+        let slotWorkSeconds = 0;
+        for (const s of workSessions) {
+          const { overlapSeconds } = calculateIntervalOverlap(s, slotStart, slotEnd, evalNow);
+          slotWorkSeconds += overlapSeconds;
+        }
+        slotWorkSeconds = Math.min(1800, slotWorkSeconds);
+
+        if (slotWorkSeconds > 0) {
+          const entry = ensureBucket(`${hour}:${mm}`);
+          entry.workSeconds = slotWorkSeconds;
+          entry.workMinutes = Math.max(1, Math.round(slotWorkSeconds / 60));
+        }
+      }
+    }
+  }
+
+  let hasTelemetry = false;
+  let trackedWorkSecondsSum = 0;
+  let trackedWeightedScoreSum = 0;
+  let telemetryCount = 0;
+  let telemetryScoreSum = 0;
+
+  for (const entry of buckets.values()) {
+    entry.value = computeCanonicalBucketScore(entry);
+    entry.hasTelemetry = entry.shotCount > 0 || entry.eventCount > 0;
+    if (entry.hasTelemetry) {
+      hasTelemetry = true;
+      telemetryCount += 1;
+      telemetryScoreSum += entry.value;
+    }
+    if (entry.workSeconds > 0) {
+      trackedWorkSecondsSum += entry.workSeconds;
+      trackedWeightedScoreSum += entry.value * entry.workSeconds;
+    }
+  }
+
+  let activityScore = null;
+  if (trackedWorkSecondsSum > 0) {
+    activityScore = clampActivityPercent(trackedWeightedScoreSum / trackedWorkSecondsSum);
+  } else if (hasTelemetry && telemetryCount > 0) {
+    activityScore = clampActivityPercent(telemetryScoreSum / telemetryCount);
+  }
+
+  const activityBuckets = Array.from(buckets.values())
+    .filter((b) => b.hasTelemetry || b.workSeconds > 0)
+    .map((b) => ({
+      time: b.time,
+      value: b.value,
+      workSeconds: b.workSeconds,
+    }))
+    .sort((a, b) => {
+      const [ah, am] = a.time.split(":").map(Number);
+      const [bh, bm] = b.time.split(":").map(Number);
+      return ah * 60 + am - (bh * 60 + bm);
+    });
+
+  return {
+    bucketsMap: buckets,
+    activityBuckets,
+    activityScore,
+    hasTelemetry,
+    hasTrackedWork: trackedWorkSecondsSum > 0,
+  };
+};
 
 export const getActivity = async (req, res) => {
   try {
@@ -70,172 +310,88 @@ export const getActivity = async (req, res) => {
       dateString = getTodayInTimezone(timezone);
     }
 
+    const evalNow = new Date();
     const { start, end } = getZonedDayRange(dateString, timezone);
 
-    const screenshots = await screenshotRepository.find(
-      {
-        userId: targetUserId,
-        capturedAt: {
-          gte: start,
-          lt: end,
+    const [screenshots, rawActivities, sessions] = await Promise.all([
+      screenshotRepository.find(
+        {
+          userId: targetUserId,
+          capturedAt: {
+            gte: start,
+            lt: end,
+          },
         },
-      },
-      { sort: { capturedAt: "asc" } }
-    );
-
-    const rawActivities = await activityRepository.find(
-      {
-        userId: targetUserId,
-        OR: [
-          {
-            eventTimestamp: {
-              gte: start,
-              lt: end,
+        { sort: { capturedAt: "asc" } }
+      ),
+      activityRepository.find(
+        {
+          userId: targetUserId,
+          OR: [
+            {
+              eventTimestamp: {
+                gte: start,
+                lt: end,
+              },
             },
-          },
-          {
-            eventTimestamp: null,
-            createdAt: {
-              gte: start,
-              lt: end,
+            {
+              eventTimestamp: null,
+              createdAt: {
+                gte: start,
+                lt: end,
+              },
             },
-          },
-        ],
-      },
-      { sort: [{ eventTimestamp: "asc" }, { createdAt: "asc" }] }
-    );
+          ],
+        },
+        { sort: [{ eventTimestamp: "asc" }, { createdAt: "asc" }] }
+      ),
+      sessionRepository
+        .findOverlappingSessions({
+          userId: targetUserId,
+          periodStart: start,
+          periodEnd: end,
+        })
+        .catch(() => []),
+    ]);
 
-    const buckets = {};
-
-    screenshots.forEach((shot) => {
-      const dateObj = new Date(shot.capturedAt);
-
-      const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone: timezone,
-        hour: "numeric",
-        minute: "numeric",
-        hourCycle: "h23",
-      }).formatToParts(dateObj);
-
-      const hourPart = parts.find((p) => p.type === "hour")?.value ?? "0";
-      const minutePart = parts.find((p) => p.type === "minute")?.value ?? "0";
-
-      const hour = parseInt(hourPart, 10);
-      const minute = parseInt(minutePart, 10);
-      const bucketMinute = minute < 30 ? "00" : "30";
-      const bucketKey = `${hour}:${bucketMinute}`;
-
-      if (!buckets[bucketKey]) {
-        buckets[bucketKey] = {
-          total: 0,
-          count: 0,
-          workTime: 0,
-          hasScreenshot: true,
-        };
-      }
-
-      const rawShotScore = Number(shot.activityScore);
-      const clampedShotScore = Number.isFinite(rawShotScore)
-        ? Math.min(100, Math.max(0, rawShotScore))
-        : 0;
-      buckets[bucketKey].total += clampedShotScore;
-      buckets[bucketKey].count += 1;
-      buckets[bucketKey].workTime += 5;
-      buckets[bucketKey].hasScreenshot = true;
-    });
-
-    const activityEventsByBucket = {};
-    rawActivities.forEach((act) => {
-      const actTime = act.eventTimestamp || act.telemetry?.firstObservedAt || act.telemetry?.measuredStart || act.createdAt;
-      const dateObj = new Date(actTime);
-      const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone: timezone,
-        hour: "numeric",
-        minute: "numeric",
-        hourCycle: "h23",
-      }).formatToParts(dateObj);
-
-      const hourPart = parts.find((p) => p.type === "hour")?.value ?? "0";
-      const minutePart = parts.find((p) => p.type === "minute")?.value ?? "0";
-
-      const hour = parseInt(hourPart, 10);
-      const minute = parseInt(minutePart, 10);
-      const bucketMinute = minute < 30 ? "00" : "30";
-      const bucketKey = `${hour}:${bucketMinute}`;
-
-      if (!activityEventsByBucket[bucketKey]) {
-        activityEventsByBucket[bucketKey] = {
-          totalActions: 0,
-          eventCount: 0,
-        };
-      }
-      const actions = (act.keyPresses || 0) + (act.mouseClicks || 0) + (act.mouseMoves || 0);
-      activityEventsByBucket[bucketKey].totalActions += actions;
-      activityEventsByBucket[bucketKey].eventCount += 1;
-    });
-
-    Object.entries(activityEventsByBucket).forEach(([bucketKey, data]) => {
-      if (!buckets[bucketKey]) {
-        buckets[bucketKey] = {
-          total: 0,
-          count: 0,
-          workTime: 0,
-        };
-      }
-      if (!buckets[bucketKey].hasScreenshot) {
-        const avgActionsPerEvent = data.totalActions / (data.eventCount || 1);
-        const score = Math.min(Math.round((avgActionsPerEvent / 30) * 100), 100);
-        buckets[bucketKey].total = Math.max(score, data.totalActions > 0 ? 10 : 0);
-        buckets[bucketKey].count = 1;
-        buckets[bucketKey].workTime = Math.min(Math.max(Math.round((data.eventCount * 10) / 60), 1), 30);
-      }
+    const { bucketsMap, activityScore: computedScore } = computeCanonicalDailyActivity({
+      screenshots,
+      activities: rawActivities,
+      sessions,
+      dayStart: start,
+      dayEnd: end,
+      dateString,
+      timezone,
+      evalNow,
     });
 
     const activity = [];
 
     for (let hour = 0; hour < 24; hour++) {
-      for (let minute of [0, 30]) {
+      for (const minute of [0, 30]) {
         const bucketKey = `${hour}:${minute === 0 ? "00" : "30"}`;
-
-        const bucket = buckets[bucketKey];
-
-        let avgScore = 0;
-
-        if (bucket) {
-          avgScore = Math.round(bucket.total / bucket.count);
-        }
-
-        let color = "#22C55E";
-
-        if (avgScore < 40) {
-          color = "#EF4444";
-        } else if (avgScore < 70) {
-          color = "#F59E0B";
-        }
+        const bucket = bucketsMap.get(bucketKey);
+        const avgScore = bucket ? bucket.value : 0;
+        const workMins = bucket
+          ? bucket.workMinutes ||
+            (bucket.shotCount > 0
+              ? bucket.shotCount * 5
+              : bucket.eventCount > 0
+              ? Math.min(Math.max(Math.round((bucket.eventCount * 10) / 60), 1), 30)
+              : 0)
+          : 0;
 
         activity.push({
           time: bucketKey,
           value: avgScore,
-          workTime: bucket?.workTime || 0,
+          workTime: workMins,
           color: "#6366F1",
         });
       }
     }
 
-    const trackedBuckets = Object.values(buckets).filter((bucket) => bucket.count > 0);
-
-    const activityScore =
-      trackedBuckets.length > 0
-        ? Math.round(
-            trackedBuckets.reduce(
-              (sum, bucket) =>
-                sum + Math.min(100, Math.max(0, Math.round(bucket.total / bucket.count))),
-              0
-            ) / trackedBuckets.length
-          )
-        : 0;
-
-    const idleTime = 100 - activityScore;
+    const activityScore = typeof computedScore === "number" ? computedScore : 0;
+    const idleTime = Math.max(0, Math.min(100, 100 - activityScore));
 
     return res.json({
       activity,
@@ -812,6 +968,8 @@ export const getSessionDetails = async (req, res) => {
       attributedShotSum: 0,
       attributedShotCount: 0,
       totalActions: 0,
+      totalWeightedEffort: 0,
+      activeIntervals: 0,
       eventCount: 0,
     }));
 
@@ -870,12 +1028,13 @@ export const getSessionDetails = async (req, res) => {
       if (isNaN(actMs)) return;
       const idx = Math.floor((actMs - anchorMs) / bucketMs);
       if (idx < 0 || idx >= numBuckets) return;
-      const actions =
-        (activity.keyPresses || 0) +
-        (activity.mouseClicks || 0) +
-        (activity.mouseMoves || 0);
-      buckets[idx].totalActions += actions;
+      const { rawActions, weightedEffort } = computeWeightedIntervalEffort(activity);
+      buckets[idx].totalActions += rawActions;
+      buckets[idx].totalWeightedEffort += weightedEffort;
       buckets[idx].eventCount += 1;
+      if (isActivityIntervalActive(activity)) {
+        buckets[idx].activeIntervals += 1;
+      }
     });
 
     const formatBucketLabel = (bucketStartMs) => {
@@ -892,23 +1051,11 @@ export const getSessionDetails = async (req, res) => {
       const bucketStartMs = anchorMs + idx * bucketMs;
       let value = 0;
 
-      if (bucket.shotCount > 0) {
-        value = Math.min(
-          100,
-          Math.max(0, Math.round(bucket.shotSum / bucket.shotCount))
-        );
-      } else if (bucket.eventCount > 0) {
-        value =
-          bucket.totalActions > 0
-            ? Math.min(100, Math.round((bucket.totalActions / 50) * 100))
-            : 0;
+      if (bucket.shotCount > 0 || bucket.eventCount > 0) {
+        value = computeCanonicalBucketScore(bucket);
       } else if (bucket.attributedShotCount > 0) {
-        value = Math.min(
-          100,
-          Math.max(
-            0,
-            Math.round(bucket.attributedShotSum / bucket.attributedShotCount)
-          )
+        value = clampActivityPercent(
+          bucket.attributedShotSum / bucket.attributedShotCount
         );
       }
 
@@ -920,34 +1067,14 @@ export const getSessionDetails = async (req, res) => {
       };
     });
 
-    let activityScore = 0;
-    if (screenshots.length > 0) {
-      const totalShotScore = screenshots.reduce(
-        (sum, shot) => sum + Math.min(100, Math.max(0, Number(shot.activityScore) || 0)),
-        0
-      );
-      activityScore = Math.min(
-        100,
-        Math.max(0, Math.round(totalShotScore / screenshots.length))
-      );
-    } else {
-      const trackedBuckets = evaluatedBuckets.filter(
-        (b) => b.value > 0 || b.totalActions > 0 || b.eventCount > 0
-      );
-      activityScore =
-        trackedBuckets.length > 0
-          ? Math.min(
-              100,
-              Math.max(
-                0,
-                Math.round(
-                  trackedBuckets.reduce((sum, b) => sum + b.value, 0) /
-                    trackedBuckets.length
-                )
-              )
-            )
-          : 0;
-    }
+    // Factor silent 1-minute buckets across the tracked session duration
+    const activityScore =
+      evaluatedBuckets.length > 0
+        ? clampActivityPercent(
+            evaluatedBuckets.reduce((sum, b) => sum + b.value, 0) /
+              evaluatedBuckets.length
+          )
+        : 0;
 
     const idleTime = Math.max(0, Math.min(100, 100 - activityScore));
 

@@ -19,6 +19,7 @@ import {
   getZonedDayRange,
   resolveUserTimezone,
 } from "../utils/timezone.js";
+import { computeCanonicalDailyActivity } from "../controllers/activity.controller.js";
 
 const formatTime = (seconds = 0) => {
   const safe = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -294,67 +295,17 @@ export const generateDailyWorkReport = async (
   const mouseMoves = activities.reduce((sum, act) => sum + (Number(act.mouseMoves) || 0), 0);
 
   const screenshotCount = (screenshots || []).length;
-  let activityScore = 0;
-  if (screenshotCount > 0) {
-    activityScore = Math.round(
-      screenshots.reduce((sum, s) => {
-        const raw = Number(s.activityScore);
-        const clamped = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0;
-        return sum + clamped;
-      }, 0) / screenshotCount,
-    );
-  } else if (activities.length > 0 && workSeconds > 0) {
-    const bucketMap = new Map();
-    for (const act of activities) {
-      const actTime =
-        act.eventTimestamp ||
-        act.telemetry?.firstObservedAt ||
-        act.telemetry?.measuredStart ||
-        act.createdAt;
-      const d = actTime ? new Date(actTime) : null;
-      let bucketKey = "default";
-      if (d && !isNaN(d.getTime())) {
-        try {
-          const parts = new Intl.DateTimeFormat("en-US", {
-            timeZone: timezone,
-            hour: "numeric",
-            minute: "numeric",
-            hourCycle: "h23",
-          }).formatToParts(d);
-          const hour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
-          const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
-          bucketKey = `${hour}:${minute < 30 ? "00" : "30"}`;
-        } catch {
-          bucketKey = `${d.getUTCHours()}:${d.getUTCMinutes() < 30 ? "00" : "30"}`;
-        }
-      }
-      const entry = bucketMap.get(bucketKey) || { totalActions: 0, eventCount: 0 };
-      entry.totalActions +=
-        (Number(act.keyPresses) || 0) +
-        (Number(act.mouseClicks) || 0) +
-        (Number(act.mouseMoves) || 0);
-      entry.eventCount += 1;
-      bucketMap.set(bucketKey, entry);
-    }
-
-    const bucketScores = Array.from(bucketMap.values()).map((b) => {
-      const avgActionsPerEvent = b.totalActions / (b.eventCount || 1);
-      const rawScore = Math.min(Math.round((avgActionsPerEvent / 30) * 100), 100);
-      return Math.max(rawScore, b.totalActions > 0 ? 10 : 0);
-    });
-    activityScore =
-      bucketScores.length > 0
-        ? Math.min(
-            100,
-            Math.max(
-              0,
-              Math.round(
-                bucketScores.reduce((sum, score) => sum + score, 0) / bucketScores.length,
-              ),
-            ),
-          )
-        : 0;
-  }
+  const { activityScore: canonicalScore } = computeCanonicalDailyActivity({
+    screenshots,
+    activities,
+    sessions: sortedSessions,
+    dayStart: start,
+    dayEnd: end,
+    dateString: today,
+    timezone,
+    evalNow,
+  });
+  const activityScore = typeof canonicalScore === "number" ? canonicalScore : 0;
 
   const idleSeconds =
     workSeconds > 0

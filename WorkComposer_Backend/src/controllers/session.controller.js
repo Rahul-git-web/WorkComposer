@@ -31,6 +31,12 @@ import Report from "../models/report.model.js";
 import { generateTimeTrackingCSV } from "../services/reportExport.service.js";
 import { runTransaction } from "../db/transaction.js";
 import { normalizeId } from "../security/effectiveAuthContext.js";
+import {
+  computeWeightedIntervalEffort,
+  isActivityIntervalActive,
+  computeCanonicalBucketScore,
+  computeCanonicalDailyActivity,
+} from "./activity.controller.js";
 
 const updateSessionScreenshotCount = async (session) => {
   const count = await Screenshot.countDocuments({
@@ -546,8 +552,8 @@ const formatShortDayLabel = (dateStr) => {
 
 /**
  * Computes canonical 30-minute bucketed activity telemetry for a user across [rangeStart, rangeEnd),
- * preserving screenshot precedence per bucket with actions/30 fallback.
- * Returns null score when no telemetry exists in the window.
+ * blending 10s weighted active-interval coverage with screenshot scores and factoring silent tracked
+ * work buckets as 0% when work sessions exist. Returns null score when no telemetry or work exists.
  */
 const computeRangeActivitySummary = ({
   screenshots,
@@ -578,28 +584,39 @@ const computeRangeActivitySummary = ({
     return !isNaN(d.getTime()) && d >= rangeStart && d < rangeEnd;
   });
 
+  const workSessions = (sessions || []).filter((s) => s && s.type === "work");
+
   // Key buckets by `${dateStr}|${halfHourKey}` so multi-day periods never merge distinct days
   const bucketMap = new Map();
-  const actEventsByBucket = new Map();
+  const ensureBucket = (dateStr, halfHour) => {
+    const key = `${dateStr}|${halfHour}`;
+    let entry = bucketMap.get(key);
+    if (!entry) {
+      entry = {
+        key,
+        dateStr,
+        halfHour,
+        shotSum: 0,
+        shotCount: 0,
+        activeIntervals: 0,
+        eventCount: 0,
+        totalWeightedEffort: 0,
+        workSeconds: 0,
+      };
+      bucketMap.set(key, entry);
+    }
+    return entry;
+  };
 
   for (const shot of periodShots) {
     const dateStr = getDateInTimezone(shot.capturedAt, timezone);
     const halfHour = getHalfHourBucketKey(shot.capturedAt, timezone);
-    const key = `${dateStr}|${halfHour}`;
-    const entry = bucketMap.get(key) || {
-      dateStr,
-      halfHour,
-      total: 0,
-      count: 0,
-      hasScreenshot: true,
-    };
+    const entry = ensureBucket(dateStr, halfHour);
     const rawShotScore = Number(shot.activityScore);
-    entry.total += Number.isFinite(rawShotScore)
-      ? Math.min(100, Math.max(0, rawShotScore))
+    entry.shotSum += Number.isFinite(rawShotScore)
+      ? Math.min(100, Math.max(0, Math.round(rawShotScore)))
       : 0;
-    entry.count += 1;
-    entry.hasScreenshot = true;
-    bucketMap.set(key, entry);
+    entry.shotCount += 1;
   }
 
   for (const act of periodActs) {
@@ -610,62 +627,91 @@ const computeRangeActivitySummary = ({
       act.createdAt;
     const dateStr = getDateInTimezone(actTime, timezone);
     const halfHour = getHalfHourBucketKey(actTime, timezone);
-    const key = `${dateStr}|${halfHour}`;
-    const entry = actEventsByBucket.get(key) || {
-      dateStr,
-      halfHour,
-      totalActions: 0,
-      eventCount: 0,
-    };
-    entry.totalActions +=
-      (act.keyPresses || 0) + (act.mouseClicks || 0) + (act.mouseMoves || 0);
+    const entry = ensureBucket(dateStr, halfHour);
+    const { weightedEffort } = computeWeightedIntervalEffort(act);
+    entry.totalWeightedEffort += weightedEffort;
     entry.eventCount += 1;
-    actEventsByBucket.set(key, entry);
-  }
-
-  for (const [key, data] of actEventsByBucket.entries()) {
-    const existing = bucketMap.get(key);
-    if (!existing) {
-      const avgActions = data.totalActions / (data.eventCount || 1);
-      const rawScore = Math.min(Math.round((avgActions / 30) * 100), 100);
-      bucketMap.set(key, {
-        dateStr: data.dateStr,
-        halfHour: data.halfHour,
-        total: Math.max(rawScore, data.totalActions > 0 ? 10 : 0),
-        count: 1,
-        hasScreenshot: false,
-      });
+    if (isActivityIntervalActive(act)) {
+      entry.activeIntervals += 1;
     }
   }
 
-  let activeCount = 0;
-  let activeSum = 0;
+  // Factor silent/zero-input tracked 30-minute work buckets when sessions are present
+  if (workSessions.length > 0 && startDate && endDate) {
+    const dates = enumerateCalendarDates(startDate, endDate);
+    for (const d of dates) {
+      for (let hour = 0; hour < 24; hour++) {
+        for (const minute of [0, 30]) {
+          const hh = String(hour).padStart(2, "0");
+          const mm = minute === 0 ? "00" : "30";
+          const slotStart = getZonedDateTime(`${d}T${hh}:${mm}:00.000`, timezone);
+          if (slotStart >= evalNow || slotStart >= rangeEnd) continue;
+          const slotEnd = new Date(Math.min(slotStart.getTime() + 30 * 60 * 1000, rangeEnd.getTime()));
+          if (slotEnd <= rangeStart) continue;
+
+          let slotWorkSeconds = 0;
+          for (const s of workSessions) {
+            const { overlapSeconds } = calculateIntervalOverlap(s, slotStart, slotEnd, evalNow);
+            slotWorkSeconds += overlapSeconds;
+          }
+          slotWorkSeconds = Math.min(1800, slotWorkSeconds);
+
+          if (slotWorkSeconds > 0) {
+            const entry = ensureBucket(d, `${hour}:${mm}`);
+            entry.workSeconds = slotWorkSeconds;
+          }
+        }
+      }
+    }
+  }
+
+  let telemetryCount = 0;
+  let telemetrySum = 0;
+  let trackedWorkSecondsSum = 0;
+  let trackedWeightedScoreSum = 0;
   const resolvedByKey = new Map();
   const dailyAccumulator = new Map();
 
   for (const [key, bucket] of bucketMap.entries()) {
-    const val =
-      bucket.count > 0
-        ? Math.min(100, Math.max(0, Math.round(bucket.total / bucket.count)))
-        : 0;
+    const val = computeCanonicalBucketScore(bucket);
+    const hasTelemetry = bucket.shotCount > 0 || bucket.eventCount > 0;
     resolvedByKey.set(key, val);
-    activeSum += val;
-    activeCount += 1;
-    const dayStats = dailyAccumulator.get(bucket.dateStr) || { sum: 0, count: 0 };
-    dayStats.sum += val;
-    dayStats.count += 1;
+
+    if (hasTelemetry) {
+      telemetrySum += val;
+      telemetryCount += 1;
+    }
+    if (bucket.workSeconds > 0) {
+      trackedWorkSecondsSum += bucket.workSeconds;
+      trackedWeightedScoreSum += val * bucket.workSeconds;
+    }
+
+    const dayStats = dailyAccumulator.get(bucket.dateStr) || {
+      telSum: 0,
+      telCount: 0,
+      workWeightedSum: 0,
+      workSecondsSum: 0,
+    };
+    if (hasTelemetry) {
+      dayStats.telSum += val;
+      dayStats.telCount += 1;
+    }
+    if (bucket.workSeconds > 0) {
+      dayStats.workWeightedSum += val * bucket.workSeconds;
+      dayStats.workSecondsSum += bucket.workSeconds;
+    }
     dailyAccumulator.set(bucket.dateStr, dayStats);
   }
 
   let activityScore = null;
-  if (bucketMap.size > 0) {
-    activityScore = activeCount > 0 ? Math.round(activeSum / activeCount) : 0;
+  if (trackedWorkSecondsSum > 0) {
+    activityScore = Math.min(100, Math.max(0, Math.round(trackedWeightedScoreSum / trackedWorkSecondsSum)));
+  } else if (telemetryCount > 0) {
+    activityScore = Math.min(100, Math.max(0, Math.round(telemetrySum / telemetryCount)));
   }
 
   let activityBuckets = [];
   if (includeTrend && startDate && endDate) {
-    const workSessions = (sessions || []).filter((s) => s.type === "work");
-
     if (startDate === endDate) {
       for (let hour = 0; hour < 24; hour++) {
         for (const minute of [0, 30]) {
@@ -675,24 +721,17 @@ const computeRangeActivitySummary = ({
           const label = `${hh}:${mm}`;
           const fullKey = `${startDate}|${halfHourKey}`;
           const val = resolvedByKey.get(fullKey) ?? 0;
-
-          const slotStart = getZonedDateTime(`${startDate}T${hh}:${mm}:00.000`, timezone);
-          const slotEnd = new Date(slotStart.getTime() + 30 * 60 * 1000);
-          const hasWorkOverlap = workSessions.some((s) => {
-            const { overlapSeconds } = calculateIntervalOverlap(
-              s,
-              slotStart,
-              slotEnd,
-              evalNow
-            );
-            return overlapSeconds > 0;
-          });
+          const bucketEntry = bucketMap.get(fullKey);
+          const hasWorkOverlap = Boolean(bucketEntry && bucketEntry.workSeconds > 0);
+          const hasBucketTelemetry = Boolean(
+            bucketEntry && (bucketEntry.shotCount > 0 || bucketEntry.eventCount > 0)
+          );
 
           activityBuckets.push({
             key: label,
             label,
             value: val,
-            tracked: hasWorkOverlap || val > 0 || bucketMap.has(fullKey),
+            tracked: hasWorkOverlap || hasBucketTelemetry || val > 0,
           });
         }
       }
@@ -702,18 +741,22 @@ const computeRangeActivitySummary = ({
         const dayRange = getZonedDayRange(d, timezone);
         const dayStats = dailyAccumulator.get(d);
         const val =
-          dayStats && dayStats.count > 0
-            ? Math.round(dayStats.sum / dayStats.count)
+          dayStats && dayStats.workSecondsSum > 0
+            ? Math.round(dayStats.workWeightedSum / dayStats.workSecondsSum)
+            : dayStats && dayStats.telCount > 0
+            ? Math.round(dayStats.telSum / dayStats.telCount)
             : 0;
-        const hasWorkOverlap = workSessions.some((s) => {
-          const { overlapSeconds } = calculateIntervalOverlap(
-            s,
-            dayRange.start,
-            dayRange.end,
-            evalNow
-          );
-          return overlapSeconds > 0;
-        });
+        const hasWorkOverlap =
+          Boolean(dayStats && dayStats.workSecondsSum > 0) ||
+          workSessions.some((s) => {
+            const { overlapSeconds } = calculateIntervalOverlap(
+              s,
+              dayRange.start,
+              dayRange.end,
+              evalNow
+            );
+            return overlapSeconds > 0;
+          });
 
         return {
           key: d,
@@ -1643,74 +1686,23 @@ const getHalfHourBucketKey = (dateValue, timezone) => {
  * Computes the canonical 30-minute bucketed activity percentage matching /api/activity/:userId
  * and /api/attendance (screenshots take precedence per bucket; fallback uses actions / 30).
  */
-const computeBucketedActivityPercent = (screenshots, rawActivities, timezone) => {
-  const buckets = {};
-
-  screenshots.forEach((shot) => {
-    const bucketKey = getHalfHourBucketKey(shot.capturedAt, timezone);
-    if (!buckets[bucketKey]) {
-      buckets[bucketKey] = {
-        total: 0,
-        count: 0,
-        hasScreenshot: true,
-      };
-    }
-    const rawShotScore = Number(shot.activityScore);
-    buckets[bucketKey].total += Number.isFinite(rawShotScore)
-      ? Math.min(100, Math.max(0, rawShotScore))
-      : 0;
-    buckets[bucketKey].count += 1;
-    buckets[bucketKey].hasScreenshot = true;
+const computeBucketedActivityPercent = (
+  screenshots,
+  rawActivities,
+  timezone,
+  options = {}
+) => {
+  const { activityScore } = computeCanonicalDailyActivity({
+    screenshots,
+    activities: rawActivities,
+    sessions: options.sessions || [],
+    dayStart: options.dayStart || null,
+    dayEnd: options.dayEnd || null,
+    dateString: options.dateString || null,
+    timezone,
+    evalNow: options.evalNow || new Date(),
   });
-
-  const activityEventsByBucket = {};
-  rawActivities.forEach((act) => {
-    const actTime =
-      act.eventTimestamp ||
-      act.telemetry?.firstObservedAt ||
-      act.telemetry?.measuredStart ||
-      act.createdAt;
-    const bucketKey = getHalfHourBucketKey(actTime, timezone);
-    if (!activityEventsByBucket[bucketKey]) {
-      activityEventsByBucket[bucketKey] = {
-        totalActions: 0,
-        eventCount: 0,
-      };
-    }
-    const actions =
-      (act.keyPresses || 0) + (act.mouseClicks || 0) + (act.mouseMoves || 0);
-    activityEventsByBucket[bucketKey].totalActions += actions;
-    activityEventsByBucket[bucketKey].eventCount += 1;
-  });
-
-  Object.entries(activityEventsByBucket).forEach(([bucketKey, data]) => {
-    if (!buckets[bucketKey]) {
-      buckets[bucketKey] = {
-        total: 0,
-        count: 0,
-      };
-    }
-    if (!buckets[bucketKey].hasScreenshot) {
-      const avgActionsPerEvent = data.totalActions / (data.eventCount || 1);
-      const score = Math.min(Math.round((avgActionsPerEvent / 30) * 100), 100);
-      buckets[bucketKey].total = Math.max(score, data.totalActions > 0 ? 10 : 0);
-      buckets[bucketKey].count = 1;
-    }
-  });
-
-  let activeBucketCount = 0;
-  let activeBucketSum = 0;
-
-  for (const bucket of Object.values(buckets)) {
-    if (!bucket || bucket.count <= 0) continue;
-    const avgScore = Math.min(100, Math.max(0, Math.round(bucket.total / bucket.count)));
-    activeBucketSum += avgScore;
-    activeBucketCount += 1;
-  }
-
-  return activeBucketCount > 0
-    ? Math.round(activeBucketSum / activeBucketCount)
-    : 0;
+  return typeof activityScore === "number" ? activityScore : 0;
 };
 
 export const getTodayTaskSummary = async (req, res) => {
@@ -1928,7 +1920,14 @@ export const getTodayTaskSummary = async (req, res) => {
     const activityPercent = computeBucketedActivityPercent(
       screenshots,
       rawActivities,
-      timezone
+      timezone,
+      {
+        sessions: requestedActivityDate === todayDate ? todaySessions : [],
+        dayStart: activityStart,
+        dayEnd: activityEnd,
+        dateString: requestedActivityDate,
+        evalNow,
+      }
     );
 
     return res.json({

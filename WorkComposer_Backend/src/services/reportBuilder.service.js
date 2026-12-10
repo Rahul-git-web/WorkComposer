@@ -1,6 +1,7 @@
 import {
   sessionRepository,
   screenshotRepository,
+  activityRepository,
   appUsageRepository,
   usageLogRepository,
   projectRepository,
@@ -8,6 +9,7 @@ import {
   userRepository,
 } from "../db/repositories/index.js";
 import { getZonedDayRange, resolveUserTimezone } from "../utils/timezone.js";
+import { computeCanonicalDailyActivity } from "../controllers/activity.controller.js";
 
 export const buildDailyReport = async (userId, date, options = {}) => {
   let user = options.user;
@@ -53,20 +55,34 @@ export const buildDailyReport = async (userId, date, options = {}) => {
 
   const attendance = workedSeconds > 0 ? "Present" : "Absent";
 
-  const screenshots = await screenshotRepository.find({
-    userId,
-    capturedAt: { gte: start, lt: end },
-  });
+  const [screenshots, activities] = await Promise.all([
+    screenshotRepository.find({
+      userId,
+      capturedAt: { gte: start, lt: end },
+    }),
+    activityRepository
+      .find({
+        userId,
+        OR: [
+          { eventTimestamp: { gte: start, lt: end } },
+          { eventTimestamp: null, createdAt: { gte: start, lt: end } },
+        ],
+      })
+      .catch(() => []),
+  ]);
 
   const screenshotsCount = screenshots.length;
-  let productivity = 0;
-  if (screenshotsCount > 0) {
-    const totalScore = screenshots.reduce(
-      (sum, shot) => sum + (shot.activityScore || 0),
-      0,
-    );
-    productivity = Math.round(totalScore / screenshotsCount);
-  }
+  const { activityScore } = computeCanonicalDailyActivity({
+    screenshots,
+    activities,
+    sessions,
+    dayStart: start,
+    dayEnd: end,
+    dateString: date,
+    timezone,
+    evalNow: new Date(Math.min(end.getTime(), Date.now())),
+  });
+  const productivity = typeof activityScore === "number" ? activityScore : 0;
 
   const idleSeconds = Math.round(
     workedSeconds * ((100 - productivity) / 100),
