@@ -90,14 +90,14 @@ export default function TopAppsPreview({
 
             <div className="bg-white dark:bg-slate-800/80 rounded-lg p-2">
 
-                <div className="flex items-center gap-2 mt-2">
+                <div className="flex items-center gap-2 mt-1.5">
 
                     {/* Chart */}
-                    <div className="flex-shrink-0">
+                    <div className="shrink-0">
                         {apps.length > 0 ? (
                             <AppUsageChart data={apps} />
                         ) : (
-                            <div className="w-[140px] h-[140px] flex items-center justify-center text-xs text-gray-400 dark:text-slate-500">
+                            <div className="w-[82px] h-[82px] shrink-0 flex items-center justify-center text-xs text-gray-400 dark:text-slate-500">
                                 No Data
                             </div>
                         )}
@@ -105,30 +105,30 @@ export default function TopAppsPreview({
 
                     {/* Apps */}
                     <div className="flex-1 min-w-0">
-                        <div className="space-y-2 h-[125px] overflow-y-auto pr-1">
+                        <div className="space-y-1.5 h-[125px] overflow-y-auto overflow-x-hidden pr-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700/80">
                             {apps.length > 0 ? (
                                 apps.map((app, index) => (
                                     <div
                                         key={index}
-                                        className="flex items-center justify-between gap-3"
+                                        className="flex items-center justify-between gap-1.5 min-w-0"
                                     >
-                                        <div className="flex items-center min-w-0">
+                                        <div className="flex items-center min-w-0 flex-1">
                                             <div
-                                                className="w-2 h-2 rounded-full mr-2 flex-shrink-0"
+                                                className="w-1.5 h-1.5 rounded-full mr-1.5 shrink-0"
                                                 style={{
                                                     backgroundColor: app.color || "#36A2EB",
                                                 }}
                                             />
 
                                             <span
-                                                className="text-sm text-gray-700 dark:text-slate-200 truncate"
+                                                className="min-w-0 flex-1 truncate text-xs font-medium text-gray-700 dark:text-slate-200"
                                                 title={app.name}
                                             >
                                                 {app.name}
                                             </span>
                                         </div>
 
-                                        <span className="text-xs text-gray-500 dark:text-slate-400 whitespace-nowrap">
+                                        <span className="shrink-0 text-[11px] font-mono tabular-nums text-gray-500 dark:text-slate-400 whitespace-nowrap">
                                             {formatTime(app.duration)}
                                         </span>
                                     </div>

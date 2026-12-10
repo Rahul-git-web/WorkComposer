@@ -34,7 +34,7 @@ const AppUsageChart = ({
     };
 
     return (
-        <div className="w-[110px] h-[110px]">
+        <div className="w-[82px] h-[82px] shrink-0">
             <ResponsiveContainer
                 width="100%" height="100%">
                 <PieChart>
@@ -43,6 +43,7 @@ const AppUsageChart = ({
                             formatDuration(Number(value)),
                             item.payload.name,
                         ]}
+                        allowEscapeViewBox={{ x: true, y: true }}
                         wrapperStyle={{
                             zIndex: 40,
                             pointerEvents: "none",
@@ -68,8 +69,8 @@ const AppUsageChart = ({
 
                     <Pie
                         data={data}
-                        innerRadius={30}
-                        outerRadius={50}
+                        innerRadius={22}
+                        outerRadius={37}
                         dataKey="value"
                         paddingAngle={2}
                     >
