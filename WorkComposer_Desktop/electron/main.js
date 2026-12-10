@@ -2259,7 +2259,7 @@ function hideIdleWindow(resetIdle = true) {
 }
 
 const TRACKING_BAR_WIDTH = 410;
-const TRACKING_BAR_HEIGHT = 42;
+const TRACKING_BAR_HEIGHT = 36;
 const TRACKING_BAR_BOTTOM_MARGIN = 8;
 let isClampingTrackingBar = false;
 
@@ -2311,6 +2311,7 @@ function clampTrackingBarPosition({
     return null;
   }
 
+  const contentBounds = trackingBar.getContentBounds();
   const currentBounds = trackingBar.getBounds();
   const fixedBounds = {
     x: currentBounds.x,
@@ -2335,10 +2336,21 @@ function clampTrackingBarPosition({
     bottomMargin,
   );
 
-  if (clamped.x !== currentBounds.x || clamped.y !== currentBounds.y) {
+  const needsSizeFix =
+    contentBounds.width !== TRACKING_BAR_WIDTH ||
+    contentBounds.height !== TRACKING_BAR_HEIGHT;
+  const needsPosFix =
+    clamped.x !== currentBounds.x || clamped.y !== currentBounds.y;
+
+  if (needsSizeFix || needsPosFix) {
     isClampingTrackingBar = true;
     try {
-      trackingBar.setPosition(clamped.x, clamped.y);
+      if (needsSizeFix) {
+        trackingBar.setContentSize(TRACKING_BAR_WIDTH, TRACKING_BAR_HEIGHT);
+      }
+      if (needsPosFix) {
+        trackingBar.setPosition(clamped.x, clamped.y);
+      }
     } finally {
       isClampingTrackingBar = false;
     }
@@ -2363,6 +2375,7 @@ function createTrackingBar() {
     maxHeight: TRACKING_BAR_HEIGHT,
     useContentSize: true,
     frame: false,
+    thickFrame: false,
     transparent: true,
     hasShadow: false,
     backgroundColor: "#00000000",
@@ -2459,6 +2472,7 @@ function createTrackingBar() {
 
     isClampingTrackingBar = true;
     try {
+      trackingBar.setContentSize(TRACKING_BAR_WIDTH, TRACKING_BAR_HEIGHT);
       trackingBar.setPosition(clamped.x, clamped.y);
     } finally {
       isClampingTrackingBar = false;

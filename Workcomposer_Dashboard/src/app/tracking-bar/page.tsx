@@ -1,13 +1,15 @@
 "use client";
 
 import { Play, Pause, Square, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type BarStatus = "working" | "break" | "idle" | "stopped";
 
 export default function TrackingBar() {
     const [seconds, setSeconds] = useState(0);
     const [status, setStatus] = useState<BarStatus>("stopped");
+    const [isStopping, setIsStopping] = useState(false);
+    const stopResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         let baseSeconds = 0;
@@ -17,16 +19,24 @@ export default function TrackingBar() {
         let currentStatus: BarStatus = "stopped";
         let mounted = true;
 
-        const updateTimer = () => {
+        const updateTimer = (forceExact = false) => {
             if (currentStatus === "stopped" || currentStatus === "idle") {
                 setSeconds(baseSeconds);
                 return;
             }
 
-            const elapsedSinceUpdate = lastReceivedAt
-                ? Math.max(0, Math.floor((Date.now() - lastReceivedAt) / 1000))
-                : 0;
+            if (forceExact || !lastReceivedAt) {
+                setSeconds(baseSeconds);
+                return;
+            }
 
+            const elapsedMs = Date.now() - lastReceivedAt;
+            // Stay locked to incoming 1s tracking-update payloads unless updates pause (> 1.5s)
+            if (elapsedMs < 1500) {
+                return;
+            }
+
+            const elapsedSinceUpdate = Math.max(0, Math.floor(elapsedMs / 1000));
             setSeconds(baseSeconds + elapsedSinceUpdate);
         };
 
@@ -68,7 +78,14 @@ export default function TrackingBar() {
             lastReceivedAt = Date.now();
 
             setStatus(currentStatus);
-            updateTimer();
+            if (currentStatus === "stopped") {
+                if (stopResetTimerRef.current) {
+                    clearTimeout(stopResetTimerRef.current);
+                    stopResetTimerRef.current = null;
+                }
+                setIsStopping(false);
+            }
+            updateTimer(true);
         };
 
         const electronAPI = window.electronAPI as any;
@@ -82,11 +99,15 @@ export default function TrackingBar() {
 
         const removeListener = window.electronAPI?.onTrackingUpdate?.(applyTrackingData);
 
-        const interval = setInterval(updateTimer, 1000);
+        const interval = setInterval(() => updateTimer(false), 1000);
 
         return () => {
             mounted = false;
             clearInterval(interval);
+            if (stopResetTimerRef.current) {
+                clearTimeout(stopResetTimerRef.current);
+                stopResetTimerRef.current = null;
+            }
             removeListener?.();
         };
     }, []);
@@ -97,9 +118,22 @@ export default function TrackingBar() {
 
     const time = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 
+    const handleStopClick = () => {
+        if (status === "stopped" || isStopping) return;
+        setIsStopping(true);
+        if (stopResetTimerRef.current) {
+            clearTimeout(stopResetTimerRef.current);
+        }
+        stopResetTimerRef.current = setTimeout(() => {
+            setIsStopping(false);
+            stopResetTimerRef.current = null;
+        }, 1500);
+        window.electronAPI?.stopTrackingFromBar?.();
+    };
+
     return (
         <div
-            className="wc-tracking-bar-shell fixed inset-0 w-full h-full overflow-hidden bg-transparent select-none"
+            className="wc-tracking-bar-shell fixed inset-0 w-full h-full overflow-hidden bg-transparent select-none flex items-center justify-center"
             style={
                 {
                     WebkitAppRegion: "drag",
@@ -157,7 +191,7 @@ export default function TrackingBar() {
             `}</style>
 
             <div
-                className="relative w-full h-full rounded-xl border border-white/15 bg-gradient-to-r from-[#0f172a]/95 via-[#261042]/90 to-[#110f36]/95 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.08)_inset] backdrop-blur-2xl flex items-center justify-between gap-2 px-3 text-white overflow-hidden"
+                className="relative w-full h-[36px] rounded-xl border border-white/15 bg-gradient-to-r from-[#0f172a]/95 via-[#261042]/90 to-[#110f36]/95 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.08)_inset] backdrop-blur-2xl flex items-center justify-between gap-2 px-2.5 text-white overflow-hidden"
             >
                 {/* Multi-Color Ambient Glow Spheres */}
                 <div className="pointer-events-none absolute -left-6 -top-8 h-20 w-20 rounded-full bg-cyan-500/30 blur-xl" />
@@ -169,7 +203,7 @@ export default function TrackingBar() {
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-cyan-400/50 via-fuchsia-400/60 to-indigo-400/60" />
 
                 {/* Left: Indicator, Timer, and Status */}
-                <div className="relative z-10 flex items-center gap-2.5 min-w-0 overflow-hidden">
+                <div className="relative z-10 flex items-center gap-2 min-w-0 overflow-hidden">
                     {/* Glowing status pill */}
                     <div
                         className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
@@ -199,27 +233,10 @@ export default function TrackingBar() {
                                 className="text-indigo-300 translate-x-[0.5px]"
                             />
                         )}
-                        {/* Blinking Pulse Dot */}
-                        {status !== "stopped" && status !== "idle" && (
-                            <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2 items-center justify-center">
-                                <span
-                                    className={`animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full opacity-80 ${
-                                        status === "break" ? "bg-amber-400" : "bg-emerald-400"
-                                    }`}
-                                />
-                                <span
-                                    className={`relative inline-flex rounded-full h-1.5 w-1.5 animate-pulse motion-reduce:animate-none ${
-                                        status === "break"
-                                            ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.9)]"
-                                            : "bg-emerald-500 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
-                                    }`}
-                                />
-                            </span>
-                        )}
                     </div>
 
                     {/* Timer */}
-                    <span className="font-mono text-[14px] font-bold tracking-wide text-slate-100 tabular-nums drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+                    <span className="font-mono text-[14px] leading-none font-bold tracking-wide text-slate-100 tabular-nums drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
                         {time}
                     </span>
 
@@ -288,17 +305,22 @@ export default function TrackingBar() {
                     <button
                         type="button"
                         aria-label="Stop tracking"
-                        onClick={() => {
-                            window.electronAPI?.stopTrackingFromBar?.();
-                        }}
-                        title="Stop tracking"
+                        disabled={status === "stopped" || isStopping}
+                        onClick={handleStopClick}
+                        title={
+                            status === "stopped"
+                                ? "Tracking stopped"
+                                : isStopping
+                                ? "Stopping..."
+                                : "Stop tracking"
+                        }
                         style={{ WebkitAppRegion: "no-drag" } as any}
-                        className="group h-7 w-7 flex items-center justify-center rounded-md bg-transparent hover:bg-rose-500/25 active:scale-90 transition-all duration-150 cursor-pointer"
+                        className="group h-6 w-6 flex items-center justify-center rounded-md bg-transparent enabled:hover:bg-rose-500/25 enabled:active:scale-90 transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <Square
-                            size={10}
+                            size={9}
                             fill="currentColor"
-                            className="text-slate-300 transition-colors duration-150 group-hover:text-rose-300 group-hover:drop-shadow-[0_0_8px_rgba(244,63,94,0.8)]"
+                            className="text-slate-300 transition-colors duration-150 group-enabled:group-hover:text-rose-300 group-enabled:group-hover:drop-shadow-[0_0_8px_rgba(244,63,94,0.8)]"
                         />
                     </button>
 
@@ -314,10 +336,10 @@ export default function TrackingBar() {
                         }}
                         title="Open dashboard"
                         style={{ WebkitAppRegion: "no-drag" } as any}
-                        className="group h-7 w-7 flex items-center justify-center rounded-md bg-transparent hover:bg-indigo-500/25 active:scale-90 transition-all duration-150 cursor-pointer"
+                        className="group h-6 w-6 flex items-center justify-center rounded-md bg-transparent hover:bg-indigo-500/25 active:scale-90 transition-all duration-150 cursor-pointer"
                     >
                         <ChevronRight
-                            size={13}
+                            size={12}
                             className="text-slate-300 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-indigo-200"
                         />
                     </button>
