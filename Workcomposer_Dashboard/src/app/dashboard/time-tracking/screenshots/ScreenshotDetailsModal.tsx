@@ -7,12 +7,30 @@ import { HiArrowUturnRight } from "react-icons/hi2";
 import { HiOutlineCalendar, HiOutlineLightningBolt } from "react-icons/hi";
 import { GoCpu } from "react-icons/go";
 import { MdOutlineSubtitles } from "react-icons/md";
-import { X, ChevronLeft, Clock, ChevronRight } from "lucide-react";
+import { X, ChevronLeft, Clock, ChevronRight, Layers } from "lucide-react";
 import { useEffect, useState } from "react";
 import { resolveSafeTimezone } from "@/utils/appTimezone";
 
+export type ScreenshotOtherApp = {
+    appName: string;
+    durationSeconds?: number;
+    windowTitle?: string;
+};
+
+type ScreenshotItem = {
+    _id?: string;
+    id?: string;
+    imageUrl?: string;
+    capturedAt?: string | Date;
+    activityScore?: number;
+    appName?: string;
+    windowTitle?: string;
+    otherApps?: ScreenshotOtherApp[];
+    [key: string]: any;
+};
+
 type Props = {
-    screenshot: any;
+    screenshot: ScreenshotItem;
     currentIndex: number;
     total: number;
     onPrevious?: () => void;
@@ -20,6 +38,17 @@ type Props = {
     onClose: () => void;
     timezone?: string | undefined;
 };
+
+function formatOtherAppDuration(seconds?: number): string {
+    const total = Math.round(Number(seconds) || 0);
+    if (total <= 0) return "";
+    const hours = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hours > 0) return `${hours}h ${mins}m`;
+    if (mins > 0) return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+    return `${secs}s`;
+}
 
 function getActivityColor(score: number): string {
     if (score < 40) return "#EF4444";
@@ -57,13 +86,20 @@ export default function ScreenshotDetailsModal({
     });
 
     const effectiveTimezone = resolveSafeTimezone(timezone);
+    const otherApps: ScreenshotOtherApp[] = Array.isArray(screenshot?.otherApps)
+        ? screenshot.otherApps.filter(
+            (app): app is ScreenshotOtherApp =>
+                Boolean(app && typeof app.appName === "string" && app.appName.trim())
+        )
+        : [];
     const activityScore = Math.min(
         100,
         Math.max(0, Number(screenshot?.activityScore) || 0)
     );
-    const hasImageUrl = Boolean(screenshot?.imageUrl);
+    const imageUrl = typeof screenshot?.imageUrl === "string" ? screenshot.imageUrl : "";
+    const hasImageUrl = Boolean(imageUrl);
     const imageError = Boolean(
-        hasImageUrl && failedImageUrl === screenshot?.imageUrl
+        hasImageUrl && failedImageUrl === imageUrl
     );
     const zoomed = zoomState.shotKey === shotKey && zoomState.active;
     const position =
@@ -122,7 +158,8 @@ export default function ScreenshotDetailsModal({
     }, []);
 
     const formatScreenshotDate = () => {
-        const d = new Date(screenshot?.capturedAt);
+        if (!screenshot?.capturedAt) return "--";
+        const d = new Date(screenshot.capturedAt);
         if (isNaN(d.getTime())) return "--";
         try {
             return d.toLocaleDateString("en-US", {
@@ -141,7 +178,8 @@ export default function ScreenshotDetailsModal({
     };
 
     const formatScreenshotTime = () => {
-        const d = new Date(screenshot?.capturedAt);
+        if (!screenshot?.capturedAt) return "--";
+        const d = new Date(screenshot.capturedAt);
         if (isNaN(d.getTime())) return "--";
         try {
             return d.toLocaleTimeString([], {
@@ -241,13 +279,13 @@ export default function ScreenshotDetailsModal({
                                         </div>
                                     ) : (
                                         <Image
-                                            src={screenshot.imageUrl}
+                                            src={imageUrl}
                                             alt="Screenshot"
                                             width={1200}
                                             height={800}
                                             unoptimized
                                             onError={() =>
-                                                setFailedImageUrl(screenshot.imageUrl)
+                                                setFailedImageUrl(imageUrl)
                                             }
                                             className="wc-details-image w-full h-auto object-contain transition-transform duration-75"
                                             style={{
@@ -393,6 +431,74 @@ export default function ScreenshotDetailsModal({
                                     </p>
                                 </div>
                             </div>
+
+                            {/* Other Used Applications in Interval */}
+                            {otherApps.length > 0 && (
+                                <div className="mt-3 pt-3 border-t border-gray-200 dark:border-[#22324D]">
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className="flex items-center">
+                                            <Layers className="h-4 w-4 text-indigo-500 dark:text-indigo-400 mr-1.5 shrink-0" />
+                                            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                                Other Used Applications
+                                            </h3>
+                                        </div>
+                                        <span className="text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50">
+                                            {otherApps.length}
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                                        {otherApps.map((app, index) => {
+                                            const durationLabel = formatOtherAppDuration(app.durationSeconds);
+                                            const scopedTitle =
+                                                typeof app.windowTitle === "string" &&
+                                                app.windowTitle.trim() &&
+                                                app.windowTitle.trim().toLowerCase() !== "unknown"
+                                                    ? app.windowTitle.trim()
+                                                    : "";
+
+                                            return (
+                                                <div
+                                                    key={`${app.appName}-${index}`}
+                                                    className="p-2 bg-gray-50 dark:bg-[#1E293B]/70 border border-gray-200 dark:border-[#22324D] rounded-md shadow-2xs hover:bg-gray-100 dark:hover:bg-[#1E293B] transition-colors"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="flex items-center min-w-0">
+                                                            <div
+                                                                className="shrink-0 w-5 h-5 rounded-full flex items-center justify-center mr-2"
+                                                                style={{ backgroundColor: "rgba(99, 102, 241, 0.14)" }}
+                                                            >
+                                                                <div
+                                                                    className="w-1.5 h-1.5 rounded-full"
+                                                                    style={{ backgroundColor: "rgb(99, 102, 241)" }}
+                                                                />
+                                                            </div>
+                                                            <span className="text-xs font-medium text-gray-800 dark:text-slate-100 truncate">
+                                                                {app.appName}
+                                                            </span>
+                                                        </div>
+
+                                                        {durationLabel && (
+                                                            <span className="shrink-0 text-[11px] font-medium tabular-nums px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">
+                                                                {durationLabel}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {scopedTitle && (
+                                                        <p
+                                                            title={scopedTitle}
+                                                            className="mt-1 pl-7 text-[11px] text-gray-500 dark:text-slate-400 truncate"
+                                                        >
+                                                            {scopedTitle}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

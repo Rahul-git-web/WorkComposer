@@ -20,7 +20,179 @@ import { ACCESS_SCOPES } from "../security/policyTypes.js";
 import { projectRepository } from "../db/repositories/project.repository.js";
 import { taskRepository } from "../db/repositories/task.repository.js";
 import { timeTrackingSettingsRepository } from "../db/repositories/timeTrackingSettings.repository.js";
+import { usageLogRepository } from "../db/repositories/usageLog.repository.js";
 import resolveTrackingSettings from "../utils/resolveTrackingSettings.js";
+
+const DEFAULT_SCREENSHOT_LOOKBACK_MS = 5 * 60 * 1000;
+const MAX_SCREENSHOT_LOOKBACK_MS = 10 * 60 * 1000;
+
+/**
+ * Enrich screenshot records with secondary applications used during each screenshot's
+ * capture interval via a single batched UsageLog query across all returned users/ranges.
+ */
+async function enrichScreenshotsWithOtherApps(screenshots = []) {
+  if (!Array.isArray(screenshots) || screenshots.length === 0) {
+    return [];
+  }
+
+  const normalizedShots = screenshots.map((shot) =>
+    typeof shot?.toObject === "function" ? shot.toObject() : { ...shot }
+  );
+
+  const metaByIndex = new Array(normalizedShots.length);
+  const shotsByUser = new Map();
+  let minIntervalStartMs = Infinity;
+  let maxCapturedAtMs = -Infinity;
+
+  for (let i = 0; i < normalizedShots.length; i++) {
+    const shot = normalizedShots[i];
+    const userId = normalizeId(
+      shot?.user?._id || shot?.user?.id || shot?.user || shot?.userId
+    );
+    const capturedAtMs = new Date(shot?.capturedAt).getTime();
+
+    if (!userId || !Number.isFinite(capturedAtMs)) {
+      metaByIndex[i] = null;
+      continue;
+    }
+
+    if (!shotsByUser.has(userId)) {
+      shotsByUser.set(userId, []);
+    }
+    shotsByUser.get(userId).push({ index: i, capturedAtMs });
+  }
+
+  for (const [userId, entries] of shotsByUser.entries()) {
+    entries.sort((a, b) => a.capturedAtMs - b.capturedAtMs);
+    let prevDistinctCapturedAtMs = null;
+
+    for (let i = 0; i < entries.length; i++) {
+      const { index, capturedAtMs } = entries[i];
+      const lookbackMs =
+        prevDistinctCapturedAtMs !== null && capturedAtMs > prevDistinctCapturedAtMs
+          ? Math.min(MAX_SCREENSHOT_LOOKBACK_MS, capturedAtMs - prevDistinctCapturedAtMs)
+          : DEFAULT_SCREENSHOT_LOOKBACK_MS;
+      const intervalStartMs = capturedAtMs - lookbackMs;
+
+      if (intervalStartMs < minIntervalStartMs) minIntervalStartMs = intervalStartMs;
+      if (capturedAtMs > maxCapturedAtMs) maxCapturedAtMs = capturedAtMs;
+
+      metaByIndex[index] = {
+        userId,
+        intervalStartMs,
+        capturedAtMs,
+      };
+
+      prevDistinctCapturedAtMs = capturedAtMs;
+    }
+  }
+
+  const userIds = Array.from(shotsByUser.keys());
+  if (
+    userIds.length === 0 ||
+    !Number.isFinite(minIntervalStartMs) ||
+    !Number.isFinite(maxCapturedAtMs)
+  ) {
+    return normalizedShots.map((shot) => ({ ...shot, otherApps: [] }));
+  }
+
+  const logsByUser = new Map();
+  try {
+    const usageLogs = await usageLogRepository.find(
+      {
+        user: userIds.length === 1 ? userIds[0] : { $in: userIds },
+        startTime: {
+          $gt: new Date(minIntervalStartMs),
+          $lte: new Date(maxCapturedAtMs),
+        },
+      },
+      { sort: { startTime: "asc" } }
+    );
+
+    for (const log of usageLogs || []) {
+      const uid = normalizeId(log?.user?._id || log?.user?.id || log?.user || log?.userId);
+      if (!uid) continue;
+      if (!logsByUser.has(uid)) {
+        logsByUser.set(uid, []);
+      }
+      logsByUser.get(uid).push(log);
+    }
+  } catch (lookupErr) {
+    console.warn(
+      "ENRICH SCREENSHOTS OTHER APPS WARNING:",
+      lookupErr?.message || lookupErr
+    );
+    return normalizedShots.map((shot) => ({ ...shot, otherApps: [] }));
+  }
+
+  return normalizedShots.map((shot, idx) => {
+    const meta = metaByIndex[idx];
+    if (!meta) {
+      return { ...shot, otherApps: [] };
+    }
+
+    const userLogs = logsByUser.get(meta.userId) || [];
+    if (userLogs.length === 0) {
+      return { ...shot, otherApps: [] };
+    }
+
+    const primaryAppKey = String(shot?.appName || "").trim().toLowerCase();
+    const appMap = new Map();
+
+    for (const log of userLogs) {
+      const logStartMs = new Date(log?.startTime).getTime();
+      if (
+        !Number.isFinite(logStartMs) ||
+        logStartMs <= meta.intervalStartMs ||
+        logStartMs > meta.capturedAtMs
+      ) {
+        continue;
+      }
+
+      const rawAppName = String(log?.appName || "").trim();
+      const appKey = rawAppName.toLowerCase();
+      if (!rawAppName || appKey === "unknown" || (primaryAppKey && appKey === primaryAppKey)) {
+        continue;
+      }
+
+      const rawDuration = Number(log?.duration);
+      const durationSeconds =
+        Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : 10;
+
+      const rawTitle = String(log?.windowTitle || "").trim();
+      const validTitle = rawTitle && rawTitle.toLowerCase() !== "unknown" ? rawTitle : "";
+
+      const existing = appMap.get(appKey);
+      if (existing) {
+        existing.durationSeconds += durationSeconds;
+        if (validTitle && logStartMs >= existing._latestTitleMs) {
+          existing.windowTitle = validTitle;
+          existing._latestTitleMs = logStartMs;
+        }
+      } else {
+        appMap.set(appKey, {
+          appName: rawAppName,
+          durationSeconds,
+          windowTitle: validTitle,
+          _latestTitleMs: validTitle ? logStartMs : -Infinity,
+        });
+      }
+    }
+
+    const otherApps = Array.from(appMap.values())
+      .sort((a, b) => b.durationSeconds - a.durationSeconds || a.appName.localeCompare(b.appName))
+      .map(({ appName, durationSeconds, windowTitle }) => ({
+        appName,
+        durationSeconds,
+        windowTitle,
+      }));
+
+    return {
+      ...shot,
+      otherApps,
+    };
+  });
+}
 
 // UPLOAD SCREENSHOTS
 export const uploadScreenshot = async (req, res) => {
@@ -239,9 +411,11 @@ export const getScreenshots = async (req, res) => {
       };
     });
 
+    const enrichedScreenshots = await enrichScreenshotsWithOtherApps(formattedScreenshots);
+
     res.status(200).json({
       success: true,
-      screenshots: formattedScreenshots,
+      screenshots: enrichedScreenshots,
     });
   } catch (err) {
     console.error("GET SCREENSHOTS ERROR:", err);
@@ -313,9 +487,11 @@ export const getUserScreenshots = async (req, res) => {
       limit: 3,
     });
 
+    const enrichedScreenshots = await enrichScreenshotsWithOtherApps(screenshots);
+
     res.status(200).json({
       success: true,
-      screenshots,
+      screenshots: enrichedScreenshots,
     });
   } catch (err) {
     console.error("GET USER SCREENSHOTS ERROR:", err);
