@@ -43,20 +43,26 @@ const AppUsageChart = ({
                             formatDuration(Number(value)),
                             item.payload.name,
                         ]}
+                        wrapperStyle={{
+                            zIndex: 40,
+                            pointerEvents: "none",
+                        }}
                         contentStyle={{
                             fontSize: "11px",
                             padding: "6px 10px",
                             borderRadius: "8px",
                             backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
                             borderColor: isDark ? "#22324D" : "#E5E7EB",
-                            color: isDark ? "#FFFFFF" : "#0F172A",
+                            color: isDark ? "#F8FAFC" : "#0F172A",
                         }}
                         labelStyle={{
                             fontSize: "11px",
                             fontWeight: 600,
+                            color: isDark ? "#94A3B8" : "#475569",
                         }}
                         itemStyle={{
                             fontSize: "11px",
+                            color: isDark ? "#F8FAFC" : "#0F172A",
                         }}
                     />
 

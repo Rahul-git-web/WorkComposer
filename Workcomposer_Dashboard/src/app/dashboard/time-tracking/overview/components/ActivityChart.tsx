@@ -20,6 +20,44 @@ type Props = {
     }[];
 };
 
+function ActivityTooltipContent({
+    active,
+    payload,
+    label,
+}: {
+    active?: boolean;
+    payload?: Array<{ value?: number; payload?: { value?: number } }>;
+    label?: string | number;
+}) {
+    if (!active || !payload?.length) return null;
+
+    const rawValue = payload[0]?.value ?? payload[0]?.payload?.value ?? 0;
+    const numericValue = Number(rawValue);
+    const displayValue = Number.isFinite(numericValue) ? numericValue : 0;
+    const dotColor =
+        displayValue < 40 ? "#EF4444" : displayValue < 70 ? "#F59E0B" : "#22C55E";
+
+    return (
+        <div className="rounded-lg border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 shadow-lg text-[11px] whitespace-nowrap">
+            {label !== undefined && label !== "" && (
+                <p className="font-semibold text-slate-900 dark:text-white mb-0.5">
+                    {label}
+                </p>
+            )}
+            <div className="flex items-center gap-1.5">
+                <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: dotColor }}
+                />
+                <span className="text-slate-600 dark:text-slate-300">Activity :</span>
+                <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                    {displayValue}%
+                </span>
+            </div>
+        </div>
+    );
+}
+
 export default function ActivityChart({
     data,
 }: Props) {
@@ -60,16 +98,14 @@ export default function ActivityChart({
                     />
 
                     <Tooltip
-                        formatter={(value) => [`${value}%`, "Activity"]}
+                        content={<ActivityTooltipContent />}
+                        allowEscapeViewBox={{ x: false, y: true }}
                         wrapperStyle={{
-                            zIndex: 100,
+                            zIndex: 40,
+                            pointerEvents: "none",
                         }}
-                        contentStyle={{
-                            backgroundColor: isDark ? "#0F172A" : "#1F2937",
-                            border: isDark ? "1px solid #22324D" : "none",
-                            borderRadius: "8px",
-                            color: "#fff",
-                            fontSize: 11,
+                        cursor={{
+                            fill: isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.05)",
                         }}
                     />
 

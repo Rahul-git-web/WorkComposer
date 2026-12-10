@@ -85,11 +85,25 @@ export default function ActivityChart({
                 <Tooltip
                     formatter={(value) => [`${value ?? 0}%`, "Activity"]}
                     labelFormatter={(label) => `Time: ${label}`}
+                    wrapperStyle={{
+                        zIndex: 40,
+                        pointerEvents: "none",
+                    }}
                     contentStyle={{
                         backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
                         border: isDark ? "1px solid #22324D" : "1px solid #E5E7EB",
                         borderRadius: "8px",
-                        color: isDark ? "#FFFFFF" : "#0F172A",
+                        color: isDark ? "#F8FAFC" : "#0F172A",
+                        fontSize: "12px",
+                    }}
+                    labelStyle={{
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        color: isDark ? "#F8FAFC" : "#0F172A",
+                    }}
+                    itemStyle={{
+                        fontSize: "12px",
+                        color: isDark ? "#E2E8F0" : "#1E293B",
                     }}
                     cursor={{
                         fill: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",

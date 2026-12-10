@@ -213,18 +213,17 @@ export default function ActivityPreview({
                         w-full
                         min-w-0
                         max-w-full
-                        overflow-hidden
+                        overflow-visible
                     "
                 >
                     {hasActivityData ? (
                         <>
                             {/* 
                               Important:
-                              The chart is contained inside this wrapper.
-                              This prevents SVG/canvas/chart internals from
-                              overflowing into the next user's card.
+                              Keep overflow-visible around the chart so hovered Recharts
+                              tooltips are not clipped inside the compact 90px container.
                             */}
-                            <div className="h-full w-full min-w-0 max-w-full overflow-hidden">
+                            <div className="h-full w-full min-w-0 max-w-full overflow-visible">
                                 <ActivityChart data={activityData} />
                             </div>
 
