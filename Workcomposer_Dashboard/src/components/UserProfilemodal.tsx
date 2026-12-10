@@ -14,6 +14,7 @@ import {
 
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 const emptySubscribe = () => () => { };
 
@@ -86,25 +87,13 @@ export default function UserProfileModal({
         onClick={(e) => e.stopPropagation()}
       >
         {loading ? (
-          <div className="flex min-h-[420px] flex-col items-center justify-center">
-            <div className="relative h-12 w-12">
-              <div className="absolute inset-0 rounded-full border-4 border-gray-100 dark:border-gray-800" />
-
-              <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-indigo-600 border-r-indigo-400" />
-
-              <div className="absolute inset-2 rounded-full bg-white dark:bg-[#0F172A]" />
-
-              <div className="absolute inset-[14px] rounded-full bg-indigo-600" />
-            </div>
-
-            <p className="mt-5 text-sm font-semibold text-gray-700 dark:text-gray-300">
-              Loading profile...
-            </p>
-
-            <p className="mt-1 text-xs text-gray-400">
-              Fetching user information
-            </p>
-          </div>
+          <WorkComposerLoader
+            variant="card"
+            size="md"
+            label="Loading profile..."
+            subLabel="Fetching user information"
+            className="min-h-[420px] border-0 bg-transparent shadow-none dark:bg-transparent"
+          />
         ) : user ? (
           <>
             {/* Avatar + Name */}

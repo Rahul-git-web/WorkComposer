@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import UserProfileModal from "@/components/UserProfilemodal";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import { useDashboard } from "@/context/DashboardContext";
 import { mapUserToProfileData } from "@/utils/mapUserToProfileData";
 
@@ -11,7 +12,13 @@ export default function Page() {
     const { user } = useDashboard();
 
     if (!user) {
-        return <div className="flex min-h-screen items-center justify-center">Loading...</div>;
+        return (
+            <WorkComposerLoader
+                variant="fullscreen"
+                label="Loading profile..."
+                subLabel="Please wait while we prepare your profile."
+            />
+        );
     }
 
     const profileUser = mapUserToProfileData(user);
