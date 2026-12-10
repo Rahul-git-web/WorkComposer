@@ -25,6 +25,50 @@ interface Props {
   timezone: string;
 }
 
+const formatHoursShort = (hours: number) => {
+  const totalMinutes = Math.round(hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+};
+
+function TimelineTooltipContent({ active, payload, label, timezone }: any) {
+  if (!active || !payload || !payload.length) return null;
+
+  const workVal = Number(payload[0]?.value) || 0;
+  const breakVal = Number(payload[1]?.value) || 0;
+
+  return (
+    <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-3 shadow-lg text-xs z-50">
+      <p className="font-bold text-gray-900 dark:text-white mb-1.5 pb-1 border-b border-gray-100 dark:border-[#22324D]">
+        {label} ({timezone})
+      </p>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
+            <span className="w-2 h-2 rounded-full bg-indigo-500" />
+            Worked Time:
+          </span>
+          <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
+            {formatHoursShort(workVal)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            Break Time:
+          </span>
+          <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
+            {formatHoursShort(breakVal)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PersonalDayTimeline({ data, loading, timezone }: Props) {
   // 1. Calculate totals for today
   const { totalWorkHours, totalBreakHours, hasActivity } = useMemo(() => {
@@ -42,55 +86,10 @@ export default function PersonalDayTimeline({ data, loading, timezone }: Props) 
     };
   }, [data]);
 
-  const formatHoursShort = (hours: number) => {
-    const totalMinutes = Math.round(hours * 60);
-    const h = Math.floor(totalMinutes / 60);
-    const m = totalMinutes % 60;
-    if (h > 0 && m > 0) return `${h}h ${m}m`;
-    if (h > 0) return `${h}h`;
-    return `${m}m`;
-  };
-
   const formatYAxis = (hours: number) => {
     if (hours === 0) return "0m";
     const minutes = Math.round(hours * 60);
     return `${minutes}m`;
-  };
-
-  // Custom accessible Tooltip
-  const CustomTimelineTooltip = ({ active, payload, label }: any) => {
-    if (!active || !payload || !payload.length) return null;
-
-    const workVal = Number(payload[0]?.value) || 0;
-    const breakVal = Number(payload[1]?.value) || 0;
-
-    return (
-      <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-3 shadow-lg text-xs z-50">
-        <p className="font-bold text-gray-900 dark:text-white mb-1.5 pb-1 border-b border-gray-100 dark:border-[#22324D]">
-          {label} ({timezone})
-        </p>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
-              <span className="w-2 h-2 rounded-full bg-indigo-500" />
-              Worked Time:
-            </span>
-            <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
-              {formatHoursShort(workVal)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              Break Time:
-            </span>
-            <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
-              {formatHoursShort(breakVal)}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
   };
 
   return (
@@ -134,9 +133,9 @@ export default function PersonalDayTimeline({ data, loading, timezone }: Props) 
           <WorkComposerLoader
             variant="inline"
             size="md"
-            showLogo={false}
+            showLogo
             label="Loading day timeline..."
-            className="flex-col py-8"
+            className="flex-col py-10"
           />
         ) : !hasActivity ? (
           <div className="w-full py-10 px-4 text-center rounded-xl bg-gray-50/70 dark:bg-[#1E293B]/40 border border-dashed border-gray-200 dark:border-[#22324D]">
@@ -177,7 +176,7 @@ export default function PersonalDayTimeline({ data, loading, timezone }: Props) 
                   domain={[0, 1]}
                 />
                 <Tooltip
-                  content={<CustomTimelineTooltip />}
+                  content={<TimelineTooltipContent timezone={timezone} />}
                   cursor={{ fill: "rgba(99, 102, 241, 0.08)" }}
                 />
                 <Bar

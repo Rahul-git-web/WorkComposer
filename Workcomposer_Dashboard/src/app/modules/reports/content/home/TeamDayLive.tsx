@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import useDesktopNavigation from "@/hooks/useDesktopNavigation";
+import { SkeletonBlock } from "@/components/loading/SectionSkeleton";
 import {
   HiOutlineChevronDown,
   HiOutlineBolt,
@@ -664,22 +665,24 @@ export default function TeamDayLive({
     return (
       <div
         data-testid="team-day-live-loading"
-        className="w-full bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] rounded-2xl p-5 shadow-xs animate-pulse space-y-4"
+        role="status"
+        aria-label="Loading Team Day live activity"
+        className="w-full bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] rounded-2xl p-5 shadow-xs space-y-4"
       >
         <div className="flex items-center justify-between gap-4">
-          <div className="h-5 w-48 bg-gray-200 dark:bg-slate-800 rounded-md" />
-          <div className="h-5 w-64 bg-gray-200 dark:bg-slate-800 rounded-md" />
+          <SkeletonBlock className="h-5 w-48" />
+          <SkeletonBlock className="h-5 w-64" />
         </div>
-        <div className="h-4 w-72 bg-gray-100 dark:bg-slate-800/60 rounded-md" />
-        <div className="h-5 w-full bg-gray-100 dark:bg-slate-800/40 rounded-md" />
+        <SkeletonBlock className="h-4 w-72" />
+        <SkeletonBlock className="h-5 w-full" />
         <div className="space-y-3 pt-3">
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="flex items-center gap-4 h-11 border-b border-gray-100 dark:border-[#22324D]/40">
-              <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-slate-800 shrink-0" />
-              <div className="w-32 h-4 bg-gray-200 dark:bg-slate-800 rounded" />
-              <div className="flex-1 h-6 bg-gray-100 dark:bg-slate-800/40 rounded" />
-              <div className="w-16 h-4 bg-gray-200 dark:bg-slate-800 rounded" />
-              <div className="w-14 h-4 bg-gray-200 dark:bg-slate-800 rounded" />
+              <SkeletonBlock className="w-8 h-8 rounded-full shrink-0" />
+              <SkeletonBlock className="w-32 h-4" />
+              <SkeletonBlock className="flex-1 h-6" />
+              <SkeletonBlock className="w-16 h-4" />
+              <SkeletonBlock className="w-14 h-4" />
             </div>
           ))}
         </div>

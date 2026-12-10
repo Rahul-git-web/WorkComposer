@@ -30,6 +30,47 @@ interface Props {
 
 type Mode = "hours" | "activity";
 
+function WeekTooltipContent({ active, payload, label, mode }: any) {
+  if (!active || !payload || !payload.length) return null;
+
+  const itemData = payload[0]?.payload;
+  const curVal = mode === "hours" ? itemData?.currentWeekHours : itemData?.currentWeekActivity;
+  const prevVal = mode === "hours" ? itemData?.previousWeekHours : itemData?.previousWeekActivity;
+
+  const formatMetric = (val: unknown) => {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    return mode === "hours" ? `${val}h` : `${val}%`;
+  };
+
+  return (
+    <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-3 shadow-lg text-xs z-50">
+      <p className="font-bold text-gray-900 dark:text-white mb-1.5 pb-1 border-b border-gray-100 dark:border-[#22324D]">
+        {label} {itemData?.isToday ? "(Today)" : itemData?.isFuture ? "(Upcoming)" : ""}
+      </p>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
+            <span className="w-2 h-2 rounded-full bg-indigo-500" />
+            This Week:
+          </span>
+          <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
+            {itemData?.isFuture ? "Pending" : formatMetric(curVal)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
+            <span className="w-2 h-2 rounded-full bg-slate-400" />
+            Last Week:
+          </span>
+          <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
+            {formatMetric(prevVal)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PersonalWeekComparison({
   last30Days,
   loading,
@@ -144,48 +185,6 @@ export default function PersonalWeekComparison({
       };
     }, [last30Days, timezone, todayActivityScore]);
 
-  // Custom accessible Tooltip
-  const CustomWeekTooltip = ({ active, payload, label }: any) => {
-    if (!active || !payload || !payload.length) return null;
-
-    const itemData = payload[0]?.payload;
-    const curVal = mode === "hours" ? itemData?.currentWeekHours : itemData?.currentWeekActivity;
-    const prevVal = mode === "hours" ? itemData?.previousWeekHours : itemData?.previousWeekActivity;
-
-    const formatMetric = (val: unknown) => {
-      if (typeof val !== "number" || !Number.isFinite(val)) return "—";
-      return mode === "hours" ? `${val}h` : `${val}%`;
-    };
-
-    return (
-      <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-3 shadow-lg text-xs z-50">
-        <p className="font-bold text-gray-900 dark:text-white mb-1.5 pb-1 border-b border-gray-100 dark:border-[#22324D]">
-          {label} {itemData?.isToday ? "(Today)" : itemData?.isFuture ? "(Upcoming)" : ""}
-        </p>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
-              <span className="w-2 h-2 rounded-full bg-indigo-500" />
-              This Week:
-            </span>
-            <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
-              {itemData?.isFuture ? "Pending" : formatMetric(curVal)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
-              <span className="w-2 h-2 rounded-full bg-slate-400" />
-              Last Week:
-            </span>
-            <span className="font-mono font-bold text-gray-800 dark:text-slate-200">
-              {formatMetric(prevVal)}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="w-full rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] p-5 sm:p-6 shadow-sm transition-colors duration-200">
       {/* Header & Mode Switcher */}
@@ -273,9 +272,9 @@ export default function PersonalWeekComparison({
           <WorkComposerLoader
             variant="inline"
             size="md"
-            showLogo={false}
+            showLogo
             label="Loading weekly comparison..."
-            className="flex-col py-8"
+            className="flex-col py-10"
           />
         ) : !hasData ? (
           <div className="w-full py-8 text-center text-xs text-gray-400 dark:text-slate-400">
@@ -315,7 +314,7 @@ export default function PersonalWeekComparison({
                   domain={mode === "activity" ? [0, 100] : [0, "auto"]}
                   tickFormatter={(val) => (mode === "hours" ? `${val}h` : `${val}%`)}
                 />
-                <Tooltip content={<CustomWeekTooltip />} cursor={{ fill: "rgba(99, 102, 241, 0.06)" }} />
+                <Tooltip content={<WeekTooltipContent mode={mode} />} cursor={{ fill: "rgba(99, 102, 241, 0.06)" }} />
                 <Bar
                   dataKey={mode === "hours" ? "currentWeekHours" : "currentWeekActivity"}
                   name="This Week"

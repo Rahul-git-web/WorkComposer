@@ -17,6 +17,7 @@ import TeamProductivityOverview from "./TeamProductivityOverview";
 import TeamMembersTable from "./TeamMembersTable";
 import TeamDayLive from "./TeamDayLive";
 import TeamWeeklyComparison from "./TeamWeeklyComparison";
+import { SkeletonChartCard, SkeletonKpiGrid } from "@/components/loading/SectionSkeleton";
 import {
   resolveTodayShiftConfig,
   computeEmployeeAttendanceStatus,
@@ -482,14 +483,10 @@ export default function TeamHomeDashboard({
   // Loading skeleton when user context is null
   if (!user) {
     return (
-      <div className="w-full space-y-6 animate-pulse" data-testid="team-home-loading">
-        <div className="h-28 rounded-2xl bg-gray-200 dark:bg-[#1E293B]/70" />
-        <div className="h-32 rounded-2xl bg-gray-200 dark:bg-[#1E293B]/70" />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="h-56 rounded-2xl bg-gray-200 dark:bg-[#1E293B]/70" />
-          ))}
-        </div>
+      <div className="w-full space-y-6" data-testid="team-home-loading" role="status" aria-label="Loading Team Home">
+        <SkeletonKpiGrid count={4} />
+        <SkeletonChartCard heightClass="h-56" />
+        <SkeletonChartCard heightClass="h-64" />
       </div>
     );
   }

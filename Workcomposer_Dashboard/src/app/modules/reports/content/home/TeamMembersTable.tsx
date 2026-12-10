@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Image from "next/image";
+import { SkeletonTableRows } from "@/components/loading/SectionSkeleton";
 import {
   HiOutlineUserGroup,
   HiOutlineMagnifyingGlass,
@@ -342,11 +343,8 @@ export default function TeamMembersTable({
 
       {/* State 1: Loading Skeleton */}
       {isLoading ? (
-        <div data-testid="team-members-loading" className="space-y-3 py-4 animate-pulse">
-          <div className="h-10 rounded-xl bg-gray-100 dark:bg-slate-800/70" />
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-14 rounded-xl bg-gray-50 dark:bg-slate-800/40" />
-          ))}
+        <div data-testid="team-members-loading">
+          <SkeletonTableRows rows={5} columns={5} className="px-0 py-2" />
         </div>
       ) : isRestricted ? (
         /* State 2: HTTP 403 Restricted Card */

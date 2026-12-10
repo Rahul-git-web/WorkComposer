@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { SkeletonBlock } from "@/components/loading/SectionSkeleton";
 import {
   HiOutlineClock,
   HiOutlineUsers,
@@ -59,19 +60,24 @@ export default function TeamMetricCards({
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="team-metrics-skeleton">
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+        data-testid="team-metrics-skeleton"
+        role="status"
+        aria-label="Loading team operational metrics"
+      >
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="p-5 rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-xs animate-pulse space-y-3"
+            className="p-5 rounded-2xl border border-[var(--surface-border,#e2e8f0)] bg-[var(--surface-bg,#ffffff)] dark:border-[#22324D] dark:bg-[#0F172A] shadow-xs space-y-3"
           >
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-gray-200 dark:bg-[#1E293B]" />
-              <div className="w-16 h-5 rounded-full bg-gray-200 dark:bg-[#1E293B]" />
+              <SkeletonBlock className="w-10 h-10 rounded-xl" />
+              <SkeletonBlock className="w-16 h-5 rounded-full" />
             </div>
-            <div className="w-24 h-4 rounded bg-gray-200 dark:bg-[#1E293B]" />
-            <div className="w-32 h-7 rounded bg-gray-200 dark:bg-[#1E293B]" />
-            <div className="w-40 h-3 rounded bg-gray-200 dark:bg-[#1E293B]" />
+            <SkeletonBlock className="w-24 h-4" />
+            <SkeletonBlock className="w-32 h-7" />
+            <SkeletonBlock className="w-40 h-3" />
           </div>
         ))}
       </div>

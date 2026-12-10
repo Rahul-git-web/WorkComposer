@@ -211,9 +211,15 @@ export default function PersonalMetricCards({
         </div>
 
         <div className="my-2">
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-mono text-gray-900 dark:text-white tracking-tight">
-            {formatTimer(displayedWorkSeconds)}
-          </h2>
+          {activityLoading && displayedWorkSeconds === 0 ? (
+            <div className="h-9 flex items-center" aria-label="Loading tracked time">
+              <SkeletonBlock className="h-8 w-32" />
+            </div>
+          ) : (
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-mono text-gray-900 dark:text-white tracking-tight">
+              {formatTimer(displayedWorkSeconds)}
+            </h2>
+          )}
         </div>
 
         <div className="mt-3 pt-3 border-t border-gray-100 dark:border-[#22324D]/80 flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">

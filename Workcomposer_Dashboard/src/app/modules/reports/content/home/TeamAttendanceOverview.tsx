@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import {
   HiOutlineCheckCircle,
   HiOutlineClock,
@@ -41,18 +42,26 @@ export default function TeamAttendanceOverview({
   if (isLoading) {
     return (
       <div
-        className="w-full p-6 rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-xs animate-pulse space-y-4"
+        className="w-full p-5 sm:p-6 rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] shadow-xs"
         data-testid="attendance-overview-loading"
       >
-        <div className="flex items-center justify-between">
-          <div className="w-36 h-5 rounded bg-gray-200 dark:bg-[#1E293B]" />
-          <div className="w-24 h-5 rounded-full bg-gray-200 dark:bg-[#1E293B]" />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-gray-100 dark:border-[#22324D]/60">
+          <div>
+            <h3 className="text-base font-bold text-gray-900 dark:text-white">
+              Team Attendance Overview
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+              Daily attendance breakdown against scheduled shift baseline
+            </p>
+          </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-24 rounded-xl bg-gray-200 dark:bg-[#1E293B]" />
-          ))}
-        </div>
+        <WorkComposerLoader
+          variant="inline"
+          size="md"
+          showLogo
+          label="Loading team attendance overview..."
+          className="flex-col py-10"
+        />
       </div>
     );
   }

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import API from "@/api";
+import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 import {
   formatDateForApi,
   resolveSafeTimezone,
@@ -447,11 +448,15 @@ export default function TeamWeeklyComparison({
 
       {/* 2. State Handling */}
       {isLoading ? (
-        /* State A: Loading Skeleton */
-        <div data-testid="weekly-comparison-loading" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 py-4 animate-pulse">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-xl bg-gray-100 dark:bg-slate-800/60" />
-          ))}
+        /* State A: Branded Loading State */
+        <div data-testid="weekly-comparison-loading">
+          <WorkComposerLoader
+            variant="inline"
+            size="md"
+            showLogo
+            label="Loading weekly comparison..."
+            className="flex-col py-10"
+          />
         </div>
       ) : isRestricted ? (
         /* State B: HTTP 403 Restricted Card */
