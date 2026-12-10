@@ -440,28 +440,38 @@ export function detectRepeatedPatterns({
     const windowStart = new Date(firstTime);
     const windowEnd = new Date(lastTime);
 
-    // Map to half-hour bucket in resolved target timezone
+    // Map streak across ALL half-hour buckets spanned in resolved target timezone
     const resolvedTz = isValidTimezone(timezone) ? normalizeTimezone(timezone) : FALLBACK_TIMEZONE;
-    const tzParts = new Intl.DateTimeFormat("en-US", {
+    const tzFormatter = new Intl.DateTimeFormat("en-US", {
       timeZone: resolvedTz,
       hour: "numeric",
       minute: "numeric",
       hourCycle: "h23",
-    }).formatToParts(windowStart);
-    const bucketHour = parseInt(tzParts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
-    const bucketMinute = parseInt(tzParts.find((p) => p.type === "minute")?.value ?? "0", 10);
-    const bucketMin = bucketMinute < 30 ? "00" : "30";
-    const bucketKey = `${bucketHour}:${bucketMin}`;
+    });
 
-    if (!bucketPatterns[bucketKey]) {
-      bucketPatterns[bucketKey] = {
-        unusualInput: true,
-        patternCount: 0,
-        patternMinutes: 0,
-      };
+    const streakBucketIntervals = new Map();
+    for (const act of streak) {
+      const actDate = new Date(getEventTimestamp(act));
+      if (isNaN(actDate.getTime())) continue;
+      const tzParts = tzFormatter.formatToParts(actDate);
+      const bucketHour = parseInt(tzParts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
+      const bucketMinute = parseInt(tzParts.find((p) => p.type === "minute")?.value ?? "0", 10);
+      const bucketMin = bucketMinute < 30 ? "00" : "30";
+      const bKey = `${bucketHour}:${bucketMin}`;
+      streakBucketIntervals.set(bKey, (streakBucketIntervals.get(bKey) || 0) + 1);
     }
-    bucketPatterns[bucketKey].patternCount++;
-    bucketPatterns[bucketKey].patternMinutes += streakDurationMinutes;
+
+    for (const [bKey, intervalCount] of streakBucketIntervals.entries()) {
+      if (!bucketPatterns[bKey]) {
+        bucketPatterns[bKey] = {
+          unusualInput: true,
+          patternCount: 0,
+          patternMinutes: 0,
+        };
+      }
+      bucketPatterns[bKey].patternCount += 1;
+      bucketPatterns[bKey].patternMinutes += Math.max(1, Math.round((intervalCount * 10) / 60));
+    }
 
     observations.push({
       ruleId: DETECTION_RULES.R_PATT_01.id,
@@ -1403,7 +1413,13 @@ export async function computePersonalHistoricalBaseline({
  * Bulk Intelligence Engine for Team Day.
  * Executes single bulk database queries for all requested users, avoiding N+1 performance penalties.
  */
-export async function generateTeamDayObservations({ organizationId, userIds = [], date, timezone }) {
+export async function generateTeamDayObservations({
+  organizationId,
+  userIds = [],
+  date,
+  timezone,
+  userTimezones = null,
+}) {
   if (!organizationId || !date || userIds.length === 0) {
     return {
       success: false,
@@ -1416,16 +1432,34 @@ export async function generateTeamDayObservations({ organizationId, userIds = []
     };
   }
 
-  const { start: dayStart, end: dayEnd } = getZonedDayRange(date, timezone);
+  const defaultTz = isValidTimezone(timezone) ? normalizeTimezone(timezone) : FALLBACK_TIMEZONE;
+  const userRangeMap = new Map();
+  const defaultRange = getZonedDayRange(date, defaultTz);
+  let queryStart = defaultRange.start;
+  let queryEnd = defaultRange.end;
+
+  for (const uid of userIds) {
+    const rawTz =
+      userTimezones instanceof Map
+        ? userTimezones.get(uid)
+        : userTimezones && typeof userTimezones === "object"
+        ? userTimezones[uid]
+        : null;
+    const resolvedTz = rawTz && isValidTimezone(rawTz) ? normalizeTimezone(rawTz) : defaultTz;
+    const range = resolvedTz === defaultTz ? defaultRange : getZonedDayRange(date, resolvedTz);
+    userRangeMap.set(uid, { timezone: resolvedTz, start: range.start, end: range.end });
+    if (range.start < queryStart) queryStart = range.start;
+    if (range.end > queryEnd) queryEnd = range.end;
+  }
 
   // 1. Single Bulk Query: Sessions
   const allSessions = await prisma.session.findMany({
     where: {
       userId: { in: userIds },
-      startTime: { lt: dayEnd },
+      startTime: { lt: queryEnd },
       OR: [
         { endTime: null },
-        { endTime: { gt: dayStart } },
+        { endTime: { gt: queryStart } },
       ],
     },
     orderBy: { startTime: "asc" },
@@ -1438,15 +1472,15 @@ export async function generateTeamDayObservations({ organizationId, userIds = []
       OR: [
         {
           eventTimestamp: {
-            gte: dayStart,
-            lt: dayEnd,
+            gte: queryStart,
+            lt: queryEnd,
           },
         },
         {
           eventTimestamp: null,
           createdAt: {
-            gte: dayStart,
-            lt: dayEnd,
+            gte: queryStart,
+            lt: queryEnd,
           },
         },
       ],
@@ -1483,15 +1517,31 @@ export async function generateTeamDayObservations({ organizationId, userIds = []
 
   for (const uid of userIds) {
     totalEvaluated++;
-    const userSessions = sessionsByUser.get(uid) || [];
-    const userActivities = activitiesByUser.get(uid) || [];
+    const userRange = userRangeMap.get(uid) || {
+      timezone: defaultTz,
+      start: defaultRange.start,
+      end: defaultRange.end,
+    };
+    const uDayStart = userRange.start;
+    const uDayEnd = userRange.end;
+    const uTz = userRange.timezone;
+
+    const userSessions = (sessionsByUser.get(uid) || []).filter((s) => {
+      const sStart = new Date(s.startTime).getTime();
+      const sEnd = s.endTime ? new Date(s.endTime).getTime() : Infinity;
+      return !isNaN(sStart) && sStart < uDayEnd.getTime() && sEnd > uDayStart.getTime();
+    });
+    const userActivities = (activitiesByUser.get(uid) || []).filter((a) => {
+      const t = getEventTimestamp(a);
+      return !isNaN(t) && t >= uDayStart.getTime() && t < uDayEnd.getTime();
+    });
 
     // Analyze Continuity
     const continuity = analyzeActivityContinuity({
       activities: userActivities,
       sessions: userSessions,
-      periodStart: dayStart,
-      periodEnd: dayEnd,
+      periodStart: uDayStart,
+      periodEnd: uDayEnd,
     });
 
     // Detect Repeated Aggregate Patterns with strict temporal continuity and session boundaries
@@ -1500,17 +1550,17 @@ export async function generateTeamDayObservations({ organizationId, userIds = []
       sessions: userSessions,
       minConsecutiveIntervals: 6, // 1 full minute
       maxIntervalGapMs: 15000,
-      windowStart: dayStart,
-      windowEnd: dayEnd,
-      timezone,
+      windowStart: uDayStart,
+      windowEnd: uDayEnd,
+      timezone: uTz,
     });
 
     // Evaluate Session Integrity
     const sessionIntegrity = evaluateSessionIntegrity({
       sessions: userSessions,
       activities: userActivities,
-      periodStart: dayStart,
-      periodEnd: dayEnd,
+      periodStart: uDayStart,
+      periodEnd: uDayEnd,
     });
 
     // Evaluate Measurement Integrity

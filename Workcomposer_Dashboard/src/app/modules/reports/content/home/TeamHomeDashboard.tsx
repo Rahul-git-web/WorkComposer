@@ -75,6 +75,7 @@ export default function TeamHomeDashboard({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [overviewData, setOverviewData] = useState<any[]>([]);
+  const [overviewError, setOverviewError] = useState(false);
   const [attendanceData, setAttendanceData] = useState<any[]>([]);
   const [effectiveSettings, setEffectiveSettings] = useState<any>(null);
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
@@ -133,12 +134,13 @@ export default function TeamHomeDashboard({
       }
 
       try {
+        const tzParam = encodeURIComponent(timezone);
         const [overviewRes, attendanceRes, settingsRes, usageRes, productivityRes] = await Promise.allSettled([
-          API.get(`/sessions/overview?startDate=${todayDateStr}&endDate=${todayDateStr}`),
-          API.get(`/attendance?startDate=${todayDateStr}&endDate=${todayDateStr}`),
+          API.get(`/sessions/overview?startDate=${todayDateStr}&endDate=${todayDateStr}&timezone=${tzParam}`),
+          API.get(`/attendance?startDate=${todayDateStr}&endDate=${todayDateStr}&timezone=${tzParam}`),
           API.get("/time-tracking/settings/effective"),
-          API.get(`/usage?startDate=${todayDateStr}&endDate=${todayDateStr}`),
-          API.get(`/reports/productivity?startDate=${todayDateStr}&endDate=${todayDateStr}`),
+          API.get(`/usage?startDate=${todayDateStr}&endDate=${todayDateStr}&timezone=${tzParam}`),
+          API.get(`/reports/productivity?startDate=${todayDateStr}&endDate=${todayDateStr}&timezone=${tzParam}`),
         ]);
 
         if (requestId !== fetchRequestIdRef.current) return;
@@ -146,8 +148,10 @@ export default function TeamHomeDashboard({
         // Process Overview Sessions data
         if (overviewRes.status === "fulfilled" && Array.isArray(overviewRes.value?.data)) {
           setOverviewData(overviewRes.value.data);
+          setOverviewError(false);
         } else {
           setOverviewData([]);
+          setOverviewError(true);
         }
 
         // Process Attendance data
@@ -213,7 +217,7 @@ export default function TeamHomeDashboard({
         }
       }
     },
-    [isAuthorized, todayDateStr]
+    [isAuthorized, todayDateStr, timezone]
   );
 
   // 2. Initial Mount & Trigger
@@ -603,7 +607,7 @@ export default function TeamHomeDashboard({
           timezone={timezone}
           selectedDate={todayDateStr}
           isLoading={isLoading}
-          error={attendanceError}
+          error={attendanceError && overviewError ? attendanceError : null}
           onRetry={() => fetchTeamData(false)}
           onNavigateToOverview={handleNavigateToOverview}
         />

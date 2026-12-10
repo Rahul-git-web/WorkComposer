@@ -54,10 +54,16 @@ export interface EmployeeTimelineData {
   activityMeasured?: boolean | undefined; // true if activity was measured (even if 0%)
   trackingStatusUnknown?: boolean | undefined; // true if tracking status is genuinely unknown
   historicalAvgActivity?: number | undefined; // baseline average if available
+  prevDayWorkSeconds?: number | undefined; // worked seconds on previous day
+  prevDayActivityScore?: number | null | undefined; // activity score on previous day
+  workSecondsDelta?: number | null | undefined; // today workSeconds - prevDayWorkSeconds
+  prevDayActivityDelta?: number | null | undefined; // today activityScore - prevDayActivityScore
   unusualActivityMinutes?: number | null | undefined; // real unusual input minutes if present (null when unavailable)
   unusualActivityMeasured?: boolean | undefined; // true if anomaly data was confirmed measured (even if 0m)
   unusualActivityCount?: number | undefined; // real anomaly count if present
-  activityDelta?: number | null | undefined; // delta vs historical baseline if available
+  unusualStreaks?: number[] | undefined; // contiguous 30m bucket unusual streak durations in minutes (e.g. [60, 120])
+  continuousUnusualMinutes?: number | undefined; // max continuous 30m bucket streak duration in minutes
+  activityDelta?: number | null | undefined; // delta vs previous day or historical baseline
   isPinnedException?: boolean | undefined; // true when employee has pinned anomaly or large drop
   cells: EmployeeTimelineCell[];
   hasStarted: boolean;
@@ -169,6 +175,78 @@ export function getMinutesFromMidnightInTimezone(date: Date, timezone = "UTC"): 
 }
 
 /**
+ * Extracts seconds from midnight for a given date in a specific timezone.
+ */
+export function getSecondsFromMidnightInTimezone(date: Date, timezone = "UTC"): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(date);
+    const h = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
+    const m = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
+    const s = parseInt(parts.find((p) => p.type === "second")?.value ?? "0", 10);
+    return h * 3600 + m * 60 + s;
+  } catch {
+    return date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds();
+  }
+}
+
+/**
+ * Extracts contiguous flagged 30-minute bucket streak durations in minutes (e.g. [30, 60, 120]).
+ */
+export function extractContinuousUnusualStreaks(
+  cells: EmployeeTimelineCell[],
+  stepMinutes = 30
+): number[] {
+  const streaks: number[] = [];
+  let currentRun = 0;
+
+  for (const cell of cells || []) {
+    if (cell && cell.unusualInput && cell.state !== "future") {
+      currentRun += 1;
+    } else if (currentRun > 0) {
+      streaks.push(currentRun * stepMinutes);
+      currentRun = 0;
+    }
+  }
+  if (currentRun > 0) {
+    streaks.push(currentRun * stepMinutes);
+  }
+  return streaks;
+}
+
+/**
+ * Computes activity drop points vs previous day / personal baseline when available.
+ */
+export function getEmployeeActivityDrop(
+  emp: Pick<
+    EmployeeTimelineData,
+    "hasStarted" | "workSeconds" | "activityScore" | "historicalAvgActivity" | "prevDayActivityDelta" | "activityDelta"
+  > & { baselineActivity?: number }
+): { dropPoints: number; label: "prev day" | "their avg" } | null {
+  if (!emp.hasStarted || emp.workSeconds <= 0 || typeof emp.activityScore !== "number") {
+    return null;
+  }
+  if (typeof emp.prevDayActivityDelta === "number" && !isNaN(emp.prevDayActivityDelta)) {
+    const drop = Math.max(0, Math.round(-emp.prevDayActivityDelta));
+    return drop > 0 ? { dropPoints: drop, label: "prev day" } : null;
+  }
+  const baseline = emp.historicalAvgActivity ?? emp.baselineActivity;
+  if (typeof baseline === "number" && !isNaN(baseline)) {
+    const drop = Math.max(0, Math.round(baseline - emp.activityScore));
+    return drop > 0 ? { dropPoints: drop, label: "their avg" } : null;
+  }
+  if (typeof emp.activityDelta === "number" && !isNaN(emp.activityDelta) && emp.activityDelta < 0) {
+    return { dropPoints: Math.round(-emp.activityDelta), label: "prev day" };
+  }
+  return null;
+}
+
+/**
  * Centralized utility mapping a valid activity score (0-100) to its visual intensity state.
  * Intensity bands:
  * - 80–100%: active-high (Dark green)
@@ -190,6 +268,9 @@ export function getActivityIntensityState(score: number): BucketActivityState {
 
 export type IntervalActivityItem = {
   time?: string;
+  key?: string;
+  label?: string;
+  tracked?: boolean;
   startMinutes?: number;
   bucketIndex?: number;
   value: number | null;
@@ -217,8 +298,9 @@ function findIntervalActivityMatch(
     if (!item) return false;
     if (typeof item.bucketIndex === "number" && item.bucketIndex === bucket.index) return true;
     if (typeof item.startMinutes === "number" && item.startMinutes === bucket.startMinutes) return true;
-    if (typeof item.time === "string") {
-      const cleanTime = item.time.trim();
+    const rawTime = item.time ?? item.label ?? item.key;
+    if (typeof rawTime === "string") {
+      const cleanTime = rawTime.trim();
       return cleanTime === timeKey1 || cleanTime === timeKey2;
     }
     return false;
@@ -234,11 +316,14 @@ export function resolveBucketActivityScore(
   intervalActivity?: IntervalActivitySource,
   overlappingSessions?: any[]
 ): { score: number | null; hasMeasurement: boolean } {
-  // 1. Array format: [{ time: "9:00", value: 92 }, { startMinutes: 540, value: 92 }, ...]
+  // 1. Array format: [{ time: "9:00", value: 92 }, { key: "09:00", label: "09:00", value: 92, tracked: true }, ...]
   if (Array.isArray(intervalActivity)) {
     const match = findIntervalActivityMatch(bucket, intervalActivity);
 
     if (match) {
+      if (match.tracked === false && (!match.value || match.value <= 0)) {
+        return { score: null, hasMeasurement: false };
+      }
       if (typeof match.value === "number" && !isNaN(match.value)) {
         return {
           score: Math.min(100, Math.max(0, Math.round(match.value))),
@@ -302,8 +387,36 @@ export function buildEmployeeTimelineCells(
   mode: "worked" | "activity" = "worked",
   isToday = true,
   hasActivityData = true,
-  intervalActivity?: IntervalActivitySource
+  intervalActivity?: IntervalActivitySource,
+  targetDate?: string
 ): EmployeeTimelineCell[] {
+  const resolvedTargetDate = targetDate || formatDateForApi(new Date(), timezone);
+  const now = new Date();
+
+  const clippedSessions = (sessions || [])
+    .map((session) => {
+      if (!session || !session.startTime) return null;
+      const startD = new Date(session.startTime);
+      if (isNaN(startD.getTime())) return null;
+      const endD = session.endTime ? new Date(session.endTime) : now;
+      if (isNaN(endD.getTime()) || endD <= startD) return null;
+
+      const startDateStr = formatDateForApi(startD, timezone);
+      const endDateStr = formatDateForApi(endD, timezone);
+      if (endDateStr < resolvedTargetDate || startDateStr > resolvedTargetDate) {
+        return null;
+      }
+
+      const sessionStartSec =
+        startDateStr < resolvedTargetDate ? 0 : getSecondsFromMidnightInTimezone(startD, timezone);
+      const sessionEndSec =
+        endDateStr > resolvedTargetDate ? 86400 : getSecondsFromMidnightInTimezone(endD, timezone);
+
+      if (sessionEndSec <= sessionStartSec) return null;
+      return { session, sessionStartSec, sessionEndSec };
+    })
+    .filter((entry): entry is { session: any; sessionStartSec: number; sessionEndSec: number } => Boolean(entry));
+
   return buckets.map((bucket) => {
     // If bucket is entirely in the future (only for today)
     if (isToday && bucket.startMinutes >= currentMinutesNow) {
@@ -322,23 +435,16 @@ export function buildEmployeeTimelineCells(
     let bucketWorkSecs = 0;
     let bucketBreakSecs = 0;
     const overlappingWorkSessions: any[] = [];
+    const bucketStartSec = bucket.startMinutes * 60;
+    const bucketEndSec = bucket.endMinutes * 60;
 
-    // Evaluate overlap with each session
-    for (const session of sessions) {
-      if (!session || !session.startTime) continue;
-      const startD = new Date(session.startTime);
-      if (isNaN(startD.getTime())) continue;
-
-      const endD = session.endTime ? new Date(session.endTime) : new Date();
-      const sessionStartM = getMinutesFromMidnightInTimezone(startD, timezone);
-      const sessionEndM = getMinutesFromMidnightInTimezone(endD, timezone);
-
-      // Check overlap with [bucket.startMinutes, bucket.endMinutes)
-      const overlapStart = Math.max(bucket.startMinutes, sessionStartM);
-      const overlapEnd = Math.min(bucket.endMinutes, sessionEndM);
+    // Evaluate overlap with each day-clipped session
+    for (const { session, sessionStartSec, sessionEndSec } of clippedSessions) {
+      const overlapStart = Math.max(bucketStartSec, sessionStartSec);
+      const overlapEnd = Math.min(bucketEndSec, sessionEndSec);
 
       if (overlapEnd > overlapStart) {
-        const overlapSeconds = (overlapEnd - overlapStart) * 60;
+        const overlapSeconds = overlapEnd - overlapStart;
         if (session.type === "break") {
           bucketBreakSecs += overlapSeconds;
         } else {
@@ -517,31 +623,26 @@ export function calculateTeamDaySummaryMetrics(
       }
     : null;
 
-  // 4. Calculate biggest drop vs their historical baseline average ("vs their avg")
+  // 4. Calculate biggest drop vs previous day / personal baseline, or team avg fallback
   let biggestDropUser: EmployeeTimelineData | null = null;
   let maxDrop = 0;
-  let comparisonLabel = "their avg";
+  let comparisonLabel = "prev day";
 
-  const hasHistoricalBaseline = employees.some(
-    (e) => typeof e.historicalAvgActivity === "number" || typeof (e as any).baselineActivity === "number"
+  const hasPersonalComparison = employees.some(
+    (e) => getEmployeeActivityDrop(e as any) !== null
   );
 
-  if (hasHistoricalBaseline) {
+  if (hasPersonalComparison) {
     employees.forEach((emp) => {
-      if (emp.hasStarted && emp.workSeconds > 0 && typeof emp.activityScore === "number") {
-        const baseline = emp.historicalAvgActivity ?? (emp as any).baselineActivity;
-        if (typeof baseline === "number") {
-          const drop = baseline - emp.activityScore;
-          if (drop > maxDrop) {
-            maxDrop = drop;
-            biggestDropUser = emp;
-            comparisonLabel = "their avg";
-          }
-        }
+      const dropInfo = getEmployeeActivityDrop(emp as any);
+      if (dropInfo && dropInfo.dropPoints > maxDrop) {
+        maxDrop = dropInfo.dropPoints;
+        biggestDropUser = emp;
+        comparisonLabel = dropInfo.label;
       }
     });
   } else {
-    // Fallback: Compute against average activity score of contributors
+    // Fallback: Compare against today's contributing team average (never mislabel as "their avg")
     let scoredSum = 0;
     let scoredCount = 0;
     employees.forEach((emp) => {
@@ -557,7 +658,7 @@ export function calculateTeamDaySummaryMetrics(
         if (drop > maxDrop) {
           maxDrop = drop;
           biggestDropUser = emp;
-          comparisonLabel = "their avg";
+          comparisonLabel = "team avg";
         }
       }
     });

@@ -17,6 +17,8 @@ import {
   calculateCurrentTimeMarkerPosition,
   calculateTeamDaySummaryMetrics,
   getActivityIntensityState,
+  extractContinuousUnusualStreaks,
+  getEmployeeActivityDrop,
   formatTimelineDuration,
   formatMinutesToClock,
   type EmployeeTimelineData,
@@ -40,6 +42,41 @@ export interface TeamDayLiveProps {
 // Supported visualization modes: Worked time and Activity
 // (Break time is handled as a distinct state in Worked time mode)
 export type SelectedMetric = "worked" | "activity" | "break";
+export type TeamDaySortOption = "exceptions" | "worked" | "activity" | "drop" | "unusual";
+
+const SORT_LABELS: Record<TeamDaySortOption, string> = {
+  exceptions: "Exceptions first",
+  worked: "Worked time",
+  activity: "Activity score",
+  drop: "Drop from prev day",
+  unusual: "Unusual activity",
+};
+
+function TimelineAvatar({
+  src,
+  name,
+  initials,
+}: {
+  src?: string | undefined;
+  name: string;
+  initials: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+  if (src && failedSrc !== src) {
+    return (
+      <Image
+        src={src}
+        alt={name}
+        fill
+        className="object-cover"
+        sizes="28px"
+        onError={() => setFailedSrc(src)}
+      />
+    );
+  }
+  return <span>{initials}</span>;
+}
 
 export default function TeamDayLive({
   attendanceData = [],
@@ -57,11 +94,15 @@ export default function TeamDayLive({
   const router = useRouter();
   const { navigateToReport } = useDesktopNavigation();
 
-  // Dropdown states
+  // Dropdown & filter states
   const [selectedTeam, setSelectedTeam] = useState<string>("all");
   const [selectedMetric, setSelectedMetric] = useState<SelectedMetric>("worked");
+  const [sortBy, setSortBy] = useState<TeamDaySortOption>("exceptions");
+  const [onlyExceptions, setOnlyExceptions] = useState(false);
   const [isTeamMenuOpen, setIsTeamMenuOpen] = useState(false);
   const [isMetricMenuOpen, setIsMetricMenuOpen] = useState(false);
+  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Check if viewing today's date in reporting timezone
   const isToday = useMemo(() => {
@@ -99,8 +140,9 @@ export default function TeamDayLive({
 
   const teamDropdownRef = useRef<HTMLDivElement>(null);
   const metricDropdownRef = useRef<HTMLDivElement>(null);
+  const sortDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Close menus on outside click
+  // Close menus on outside click or Escape
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (teamDropdownRef.current && !teamDropdownRef.current.contains(event.target as Node)) {
@@ -109,15 +151,38 @@ export default function TeamDayLive({
       if (metricDropdownRef.current && !metricDropdownRef.current.contains(event.target as Node)) {
         setIsMetricMenuOpen(false);
       }
+      if (sortDropdownRef.current && !sortDropdownRef.current.contains(event.target as Node)) {
+        setIsSortMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsTeamMenuOpen(false);
+        setIsMetricMenuOpen(false);
+        setIsSortMenuOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
+
+  // 60-second live clock ticker when viewing today
+  useEffect(() => {
+    if (!isToday) return;
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [isToday]);
 
   // 1. Current minutes from midnight in the given timezone
   const currentMinutesNow = useMemo(() => {
+    const now = new Date(nowMs);
     try {
-      const now = new Date();
       const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: timezone,
         hour: "numeric",
@@ -129,10 +194,9 @@ export default function TeamDayLive({
       const m = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
       return h * 60 + m;
     } catch {
-      const d = new Date();
-      return d.getHours() * 60 + d.getMinutes();
+      return now.getHours() * 60 + now.getMinutes();
     }
-  }, [timezone]);
+  }, [timezone, nowMs]);
 
   // Timeline boundaries: 5:30 AM (330m) to dynamic end for today, or 6:00 PM (1080m) for historical
   const timelineStartMinutes = 330; // 5:30 AM
@@ -204,12 +268,34 @@ export default function TeamDayLive({
         } else {
           const prev = empMap.get(id);
           const mergedSessions = [...(prev.sessions || []), ...(att.sessions || [])];
+          const mergedBuckets =
+            Array.isArray(prev.activityBuckets) && prev.activityBuckets.length > 0
+              ? prev.activityBuckets
+              : att.activityBuckets;
           empMap.set(id, {
             ...prev,
             workSeconds: (prev.workSeconds || 0) + (att.workSeconds || 0),
             breakSeconds: (prev.breakSeconds || 0) + (att.breakSeconds || 0),
             isTracking: prev.isTracking || att.isTracking,
             sessions: mergedSessions,
+            activityBuckets: mergedBuckets,
+            activityScore: prev.activityScore ?? att.activityScore,
+            prevDayWorkSeconds: prev.prevDayWorkSeconds ?? att.prevDayWorkSeconds,
+            prevDayActivityScore: prev.prevDayActivityScore ?? att.prevDayActivityScore,
+            workSecondsDelta: prev.workSecondsDelta ?? att.workSecondsDelta,
+            prevDayActivityDelta: prev.prevDayActivityDelta ?? att.prevDayActivityDelta,
+            historicalAvgActivity: prev.historicalAvgActivity ?? att.historicalAvgActivity,
+            activityDelta: prev.activityDelta ?? att.activityDelta,
+            unusualActivityMinutes:
+              typeof prev.unusualActivityMinutes === "number"
+                ? typeof att.unusualActivityMinutes === "number"
+                  ? Math.max(prev.unusualActivityMinutes, att.unusualActivityMinutes)
+                  : prev.unusualActivityMinutes
+                : att.unusualActivityMinutes,
+            unusualActivityMeasured: Boolean(
+              prev.unusualActivityMeasured || att.unusualActivityMeasured
+            ),
+            unusualActivityCount: prev.unusualActivityCount ?? att.unusualActivityCount,
           });
         }
       });
@@ -306,15 +392,35 @@ export default function TeamDayLive({
       // Check if tracking status is genuinely unknown due to missing/incomplete data
       const isStatusUnknown = Boolean(raw.isUnavailable || raw.trackingStatusUnknown || uOverview?.status === "unknown");
 
-      // Check for unusual activity data and historical delta if present
+      // Check for unusual activity data and historical/previous-day delta if present
       const rawUnusualMins = raw.unusualActivityMinutes ?? uOverview?.unusualActivityMinutes ?? uProd?.unusualActivityMinutes;
       const rawUnusualCount = raw.unusualActivityCount ?? uOverview?.unusualActivityCount ?? uProd?.unusualActivityCount;
+      const rawPrevDayWorkSeconds =
+        typeof raw.prevDayWorkSeconds === "number" && !isNaN(raw.prevDayWorkSeconds)
+          ? raw.prevDayWorkSeconds
+          : undefined;
+      const rawPrevDayActivityScore =
+        typeof raw.prevDayActivityScore === "number" && !isNaN(raw.prevDayActivityScore)
+          ? raw.prevDayActivityScore
+          : null;
+      const rawWorkSecondsDelta =
+        typeof raw.workSecondsDelta === "number" && !isNaN(raw.workSecondsDelta)
+          ? raw.workSecondsDelta
+          : typeof rawPrevDayWorkSeconds === "number" && rawPrevDayWorkSeconds > 0
+          ? workSecs - rawPrevDayWorkSeconds
+          : null;
+      const rawPrevDayActivityDelta =
+        typeof raw.prevDayActivityDelta === "number" && !isNaN(raw.prevDayActivityDelta)
+          ? raw.prevDayActivityDelta
+          : typeof activityScore === "number" && rawPrevDayActivityScore !== null
+          ? activityScore - rawPrevDayActivityScore
+          : null;
       const rawActivityDelta =
         typeof raw.activityDelta === "number" && !isNaN(raw.activityDelta)
           ? raw.activityDelta
           : typeof uOverview?.activityDelta === "number" && !isNaN(uOverview.activityDelta)
           ? uOverview.activityDelta
-          : null;
+          : rawPrevDayActivityDelta;
 
       let histAvg = raw.historicalAvgActivity ?? uOverview?.historicalAvgActivity ?? uProd?.historicalAvgActivity;
       if (typeof histAvg !== "number" && typeof activityScore === "number" && rawActivityDelta !== null) {
@@ -330,12 +436,17 @@ export default function TeamDayLive({
         ? rawUnusualMins
         : null;
 
-      // Extract any 30-minute bucket activity data if available on attendance or productivity
+      // Extract any 30-minute bucket activity data if available across attendance, overview, or productivity
       const intervalActivity =
         raw.activityBuckets ||
         raw.activity ||
+        uOverview?.activityBuckets ||
         uProd?.activityBuckets ||
         uProd?.activity;
+
+      const hasAnyActivityTelemetry = Boolean(
+        uProd || typeof activityScore === "number" || intervalActivity
+      );
 
       // Build timeline cells for this employee
       const cells = buildEmployeeTimelineCells(
@@ -346,17 +457,30 @@ export default function TeamDayLive({
         timezone,
         selectedMetric === "activity" ? "activity" : "worked",
         isToday,
-        Boolean(uProd),
-        intervalActivity
+        hasAnyActivityTelemetry,
+        intervalActivity,
+        selectedDate
       );
+
+      const unusualStreaks = extractContinuousUnusualStreaks(cells, 30);
+      const continuousUnusualMinutes =
+        unusualStreaks.length > 0 ? Math.max(...unusualStreaks) : 0;
 
       const hasCellUnusual = cells.some((c) => c.unusualInput);
       const hasPositiveUnusualMins = Boolean(unusualActivityMinutes && unusualActivityMinutes > 0);
-      const baselineDrop =
-        hasStarted && workSecs > 0 && typeof activityScore === "number" && typeof histAvg === "number"
-          ? histAvg - activityScore
-          : 0;
-      const isPinnedException = hasPositiveUnusualMins || hasCellUnusual || baselineDrop >= 20;
+      const dropInfo = getEmployeeActivityDrop({
+        hasStarted,
+        workSeconds: workSecs,
+        activityScore,
+        historicalAvgActivity: typeof histAvg === "number" ? histAvg : undefined,
+        prevDayActivityDelta: rawPrevDayActivityDelta,
+        activityDelta: rawActivityDelta,
+      });
+      const isPinnedException =
+        hasPositiveUnusualMins ||
+        hasCellUnusual ||
+        continuousUnusualMinutes > 0 ||
+        (dropInfo?.dropPoints ?? 0) >= 20;
 
       employees.push({
         id,
@@ -372,9 +496,15 @@ export default function TeamDayLive({
         activityMeasured,
         trackingStatusUnknown: isStatusUnknown || undefined,
         historicalAvgActivity: typeof histAvg === "number" ? histAvg : undefined,
+        prevDayWorkSeconds: rawPrevDayWorkSeconds,
+        prevDayActivityScore: rawPrevDayActivityScore,
+        workSecondsDelta: rawWorkSecondsDelta,
+        prevDayActivityDelta: rawPrevDayActivityDelta,
         unusualActivityMinutes,
         unusualActivityMeasured: unusualMeasured,
         unusualActivityCount: typeof rawUnusualCount === "number" ? rawUnusualCount : undefined,
+        unusualStreaks,
+        continuousUnusualMinutes,
         activityDelta: rawActivityDelta,
         isPinnedException,
         cells,
@@ -387,34 +517,89 @@ export default function TeamDayLive({
       allEmployees: employees,
       availableTeams: Array.from(teamsSet).sort(),
     };
-  }, [attendanceData, overviewData, usageData, productivityData, buckets, currentMinutesNow, selectedMetric, isToday, timezone]);
+  }, [attendanceData, overviewData, usageData, productivityData, buckets, currentMinutesNow, selectedMetric, isToday, timezone, selectedDate]);
 
-  // 3. Filter and sort employees: pinned exceptions -> started (worked desc) -> not started at bottom
+  const exceptionCount = useMemo(() => {
+    return allEmployees.filter(
+      (emp) =>
+        (selectedTeam === "all" || emp.team.toLowerCase() === selectedTeam.toLowerCase()) &&
+        (emp.isPinnedException ||
+          (emp.continuousUnusualMinutes ?? 0) > 0 ||
+          (emp.unusualActivityMinutes ?? 0) > 0 ||
+          getEmployeeActivityDrop(emp) !== null)
+    ).length;
+  }, [allEmployees, selectedTeam]);
+
+  // 3. Filter and rank employees based on selected sort mode & exception filter
   const filteredEmployees = useMemo(() => {
     let list = allEmployees;
     if (selectedTeam !== "all") {
       list = list.filter((emp) => emp.team.toLowerCase() === selectedTeam.toLowerCase());
     }
+    if (onlyExceptions) {
+      list = list.filter(
+        (emp) =>
+          emp.isPinnedException ||
+          (emp.continuousUnusualMinutes ?? 0) > 0 ||
+          (emp.unusualActivityMinutes ?? 0) > 0 ||
+          getEmployeeActivityDrop(emp) !== null
+      );
+    }
 
     return [...list].sort((a, b) => {
+      if (sortBy === "worked") {
+        if (a.hasStarted !== b.hasStarted) return a.hasStarted ? -1 : 1;
+        if (b.workSeconds !== a.workSeconds) return b.workSeconds - a.workSeconds;
+        return a.name.localeCompare(b.name);
+      }
+
+      if (sortBy === "activity") {
+        const aScore = typeof a.activityScore === "number" ? a.activityScore : -1;
+        const bScore = typeof b.activityScore === "number" ? b.activityScore : -1;
+        if (bScore !== aScore) return bScore - aScore;
+        if (a.hasStarted !== b.hasStarted) return a.hasStarted ? -1 : 1;
+        return b.workSeconds - a.workSeconds;
+      }
+
+      if (sortBy === "drop") {
+        const aDrop = getEmployeeActivityDrop(a)?.dropPoints ?? 0;
+        const bDrop = getEmployeeActivityDrop(b)?.dropPoints ?? 0;
+        if (bDrop !== aDrop) return bDrop - aDrop;
+        const aWorkDrop = typeof a.workSecondsDelta === "number" && a.workSecondsDelta < 0 ? -a.workSecondsDelta : 0;
+        const bWorkDrop = typeof b.workSecondsDelta === "number" && b.workSecondsDelta < 0 ? -b.workSecondsDelta : 0;
+        if (bWorkDrop !== aWorkDrop) return bWorkDrop - aWorkDrop;
+        if (a.hasStarted !== b.hasStarted) return a.hasStarted ? -1 : 1;
+        return b.workSeconds - a.workSeconds;
+      }
+
+      if (sortBy === "unusual") {
+        const aCont = a.continuousUnusualMinutes ?? 0;
+        const bCont = b.continuousUnusualMinutes ?? 0;
+        if (bCont !== aCont) return bCont - aCont;
+        const aMins = a.unusualActivityMinutes ?? 0;
+        const bMins = b.unusualActivityMinutes ?? 0;
+        if (bMins !== aMins) return bMins - aMins;
+        if (a.hasStarted !== b.hasStarted) return a.hasStarted ? -1 : 1;
+        return b.workSeconds - a.workSeconds;
+      }
+
+      // Default ("exceptions"): pinned exceptions -> started (worked desc) -> not started
       const aPinned = Boolean(a.isPinnedException);
       const bPinned = Boolean(b.isPinnedException);
       if (aPinned !== bPinned) return aPinned ? -1 : 1;
-
       if (a.hasStarted !== b.hasStarted) return a.hasStarted ? -1 : 1;
-
       return b.workSeconds - a.workSeconds;
     });
-  }, [allEmployees, selectedTeam]);
+  }, [allEmployees, selectedTeam, onlyExceptions, sortBy]);
 
   const pinnedEmployees = useMemo(
-    () => filteredEmployees.filter((emp) => emp.isPinnedException),
-    [filteredEmployees]
+    () => (sortBy === "exceptions" ? filteredEmployees.filter((emp) => emp.isPinnedException) : []),
+    [filteredEmployees, sortBy]
   );
 
   const regularEmployees = useMemo(
-    () => filteredEmployees.filter((emp) => !emp.isPinnedException),
-    [filteredEmployees]
+    () => (sortBy === "exceptions" ? filteredEmployees.filter((emp) => !emp.isPinnedException) : filteredEmployees),
+    [filteredEmployees, sortBy]
   );
 
   // 4. Calculate summary metrics
@@ -658,9 +843,69 @@ export default function TeamDayLive({
               </div>
             )}
           </div>
+
+          {/* Sort / Rank Dropdown */}
+          <div className="relative" ref={sortDropdownRef}>
+            <div className="flex items-center gap-1.5">
+              <span className="text-gray-500 dark:text-slate-400 font-medium">Sort</span>
+              <button
+                type="button"
+                onClick={() => setIsSortMenuOpen(!isSortMenuOpen)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-gray-200 dark:border-[#263852] bg-white dark:bg-[#162742] text-gray-800 dark:text-slate-200 text-xs font-medium hover:border-gray-300 dark:hover:border-slate-600 transition-colors cursor-pointer"
+                data-testid="sort-selector-dropdown"
+              >
+                <span>{SORT_LABELS[sortBy]}</span>
+                <HiOutlineChevronDown className="w-3 h-3 text-gray-400" />
+              </button>
+            </div>
+
+            {isSortMenuOpen && (
+              <div className="absolute left-0 mt-1 w-44 rounded-lg border border-gray-200 dark:border-[#263852] bg-white dark:bg-[#162742] shadow-lg z-50 py-1 text-xs">
+                {(Object.keys(SORT_LABELS) as TeamDaySortOption[]).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    data-testid={`sort-option-${option}`}
+                    onClick={() => {
+                      setSortBy(option);
+                      setIsSortMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-1.5 transition-colors cursor-pointer ${
+                      sortBy === option
+                        ? "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-semibold"
+                        : "text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    {SORT_LABELS[option]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Quick Filter: Exceptions / Unusual Only */}
+          <button
+            type="button"
+            onClick={() => setOnlyExceptions((prev) => !prev)}
+            data-testid="exceptions-only-toggle"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
+              onlyExceptions
+                ? "border-amber-400 dark:border-amber-500/70 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300"
+                : "border-gray-200 dark:border-[#263852] bg-white dark:bg-[#162742] text-gray-600 dark:text-slate-300 hover:border-gray-300 dark:hover:border-slate-600"
+            }`}
+            title="Show only employees with unusual activity or significant drops"
+          >
+            <HiOutlineBolt className="w-3 h-3 text-amber-500 shrink-0" />
+            <span>Exceptions</span>
+            {exceptionCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">
+                {exceptionCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Right: Legend matching screenshot */}
+        {/* Right: Legend matching visual intensity */}
         {selectedMetric === "activity" ? (
           <div
             data-testid="timeline-legend-activity"
@@ -673,7 +918,7 @@ export default function TeamDayLive({
                 <span className="w-2.5 h-2.5 rounded-xs bg-emerald-300 dark:bg-emerald-800/70" title="20–39%" />
                 <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 dark:bg-emerald-700/80" title="40–59%" />
                 <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-600/90" title="60–79%" />
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-700 dark:bg-emerald-500" title="80–100%" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-800 dark:bg-emerald-500" title="80–100%" />
               </div>
               <span>High</span>
             </div>
@@ -701,9 +946,11 @@ export default function TeamDayLive({
           >
             <div className="flex items-center gap-1.5">
               <div className="flex items-center gap-0.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-200 dark:bg-emerald-900/60" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-200 dark:bg-emerald-900/60" title="Low input" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-300 dark:bg-emerald-800/70" />
                 <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 dark:bg-emerald-700/80" />
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-800 dark:bg-emerald-500" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-600/90" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-800 dark:bg-emerald-500" title="High input" />
               </div>
               <span>active (darker = more input)</span>
             </div>
@@ -786,12 +1033,21 @@ export default function TeamDayLive({
           {/* Table Column Headers */}
           <div className="grid grid-cols-[200px_1fr_168px_90px] items-center pt-3 pb-2 text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-wider border-b border-gray-100 dark:border-[#22324D]/40">
             <div>PERSON</div>
-            <div className="relative pl-1">
-              <div className="flex items-center justify-between pr-2">
-                {buckets.filter((b) => b.hourLabel).map((b) => (
-                  <span key={b.index} className="text-[10px]">
-                    {b.hourLabel}
-                  </span>
+            <div className="relative pr-2">
+              <div
+                className="grid gap-[2px] items-center"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.max(1, buckets.length)}, minmax(0, 1fr))`,
+                }}
+              >
+                {buckets.map((b) => (
+                  <div key={b.index} className="relative h-3.5 overflow-visible">
+                    {b.hourLabel ? (
+                      <span className="absolute left-0 top-0 text-[10px] whitespace-nowrap leading-none">
+                        {b.hourLabel}
+                      </span>
+                    ) : null}
+                  </div>
                 ))}
               </div>
             </div>
@@ -830,7 +1086,9 @@ export default function TeamDayLive({
 
             {filteredEmployees.length === 0 ? (
               <div className="py-12 text-center text-xs text-gray-400 dark:text-slate-500">
-                No employees found for the selected team scope.
+                {onlyExceptions
+                  ? "No exceptions or unusual activity drops found for the selected team scope."
+                  : "No employees found for the selected team scope."}
               </div>
             ) : (
               <>
@@ -855,17 +1113,11 @@ export default function TeamDayLive({
                     <div className="flex items-center gap-2.5 pr-2 truncate">
                       {/* Avatar */}
                       <div className="relative w-7 h-7 rounded-full shrink-0 overflow-hidden bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-bold text-[10px] flex items-center justify-center border border-gray-200 dark:border-slate-700">
-                        {emp.avatar ? (
-                          <Image
-                            src={emp.avatar}
-                            alt={emp.name}
-                            fill
-                            className="object-cover"
-                            sizes="28px"
-                          />
-                        ) : (
-                          <span>{getInitials(emp.name)}</span>
-                        )}
+                        <TimelineAvatar
+                          src={emp.avatar}
+                          name={emp.name}
+                          initials={getInitials(emp.name)}
+                        />
                         {/* Status dot */}
                         <span
                           className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white dark:border-slate-900 ${
@@ -953,15 +1205,25 @@ export default function TeamDayLive({
 
                     {/* Column 3: ACTIVITY */}
                     <div className="flex items-center justify-end gap-1.5 pr-4">
-                      {/* Real unusual activity indicator if present on employee */}
-                      {emp.unusualActivityMinutes && emp.unusualActivityMinutes > 0 ? (
+                      {/* Continuous 30m unusual activity streak badge (falling back to observed minutes) */}
+                      {(emp.continuousUnusualMinutes && emp.continuousUnusualMinutes > 0) ||
+                      (emp.unusualActivityMinutes && emp.unusualActivityMinutes > 0) ? (
                         <span
                           data-testid={`unusual-activity-badge-${emp.id}`}
-                          className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-300/60 dark:border-amber-800/60 shrink-0"
-                          title={`Repeated aggregate pattern observed: ${emp.unusualActivityMinutes}m (${emp.unusualActivityCount || 1} observations). Numerical observation only.`}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-300/60 dark:border-amber-800/60 shrink-0"
+                          title={
+                            emp.unusualStreaks && emp.unusualStreaks.length > 0
+                              ? `Continuous unusual activity: ${emp.unusualStreaks.map((m) => `${m}m`).join(", ")} (${emp.unusualActivityMinutes ?? 0}m repeated-pattern intervals, ${emp.unusualActivityCount || 1} observations)`
+                              : `Repeated aggregate pattern observed: ${emp.unusualActivityMinutes}m (${emp.unusualActivityCount || 1} observations). Numerical observation only.`
+                          }
                         >
                           <HiOutlineBolt className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                          <span>{emp.unusualActivityMinutes}m</span>
+                          <span>
+                            {emp.continuousUnusualMinutes && emp.continuousUnusualMinutes > 0
+                              ? emp.continuousUnusualMinutes
+                              : emp.unusualActivityMinutes}
+                            m
+                          </span>
                         </span>
                       ) : null}
 
@@ -1000,14 +1262,32 @@ export default function TeamDayLive({
                           <span className="text-xs font-mono font-semibold text-gray-900 dark:text-white">
                             {formatTimelineDuration(emp.workSeconds)}
                           </span>
-                          {typeof emp.activityDelta === "number" && emp.activityDelta > 0 && (
+                          {typeof emp.activityDelta === "number" && emp.activityDelta > 0 ? (
                             <span
                               className="text-[10px] font-bold text-emerald-500 dark:text-emerald-400 leading-none"
-                              title={`+${emp.activityDelta} pts vs baseline`}
+                              title={`+${emp.activityDelta} pts vs ${typeof emp.prevDayActivityDelta === "number" ? "previous day" : "baseline"}`}
                             >
                               ▲
                             </span>
-                          )}
+                          ) : (typeof emp.activityDelta === "number" && emp.activityDelta < 0) ||
+                            (typeof emp.workSecondsDelta === "number" && emp.workSecondsDelta < 0) ? (
+                            <span
+                              data-testid={`drop-indicator-${emp.id}`}
+                              className="text-[10px] font-bold text-rose-500 dark:text-rose-400 leading-none"
+                              title={[
+                                typeof emp.activityDelta === "number" && emp.activityDelta < 0
+                                  ? `${emp.activityDelta} pts activity vs ${typeof emp.prevDayActivityDelta === "number" ? "previous day" : "baseline"}`
+                                  : null,
+                                typeof emp.workSecondsDelta === "number" && emp.workSecondsDelta < 0
+                                  ? `−${formatTimelineDuration(-emp.workSecondsDelta)} worked vs previous day`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            >
+                              ▼
+                            </span>
+                          ) : null}
                         </>
                       )}
                     </div>

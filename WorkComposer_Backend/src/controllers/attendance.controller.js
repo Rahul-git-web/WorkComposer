@@ -221,15 +221,30 @@ export const getAttendanceData = async (req, res) => {
       activitiesByUser.get(uid).push(act);
     }
 
+    const isSingleDayQuery = Boolean(
+      userIds.length > 0 &&
+        startDate &&
+        endDate &&
+        startDate === endDate &&
+        globalMinStart &&
+        globalMaxEnd
+    );
+
+    const userTimezones = {};
+    for (const [uid, r] of userRanges.entries()) {
+      userTimezones[uid] = r.timezone;
+    }
+
     // 4. Bulk Team Day Intelligence Observations (for single-day queries)
     let intelligenceByUser = new Map();
-    if (userIds.length > 0 && startDate && endDate && startDate === endDate) {
+    if (isSingleDayQuery) {
       try {
         const intelResult = await generateTeamDayObservations({
           organizationId: callerOrgId,
           userIds,
           date: startDate,
           timezone: resolveUserTimezone(req.user, req),
+          userTimezones,
         });
         if (intelResult?.employeeObservations) {
           for (const [uid, obs] of Object.entries(intelResult.employeeObservations)) {
@@ -238,6 +253,77 @@ export const getAttendanceData = async (req, res) => {
         }
       } catch (intelErr) {
         // Gracefully ignore intelligence lookup errors to prevent blocking attendance
+      }
+    }
+
+    // 5. Bulk Previous-Day & 7-Day Historical Baseline Queries (for single-day queries, zero N+1)
+    let prevDateStr = null;
+    const baselineDateStrs = [];
+    const histSessionsByUser = new Map();
+    const histScreenshotsByUser = new Map();
+    const histActivitiesByUser = new Map();
+
+    if (isSingleDayQuery) {
+      try {
+        const [sYear, sMonth, sDay] = startDate.split("-").map(Number);
+        for (let offset = 7; offset >= 1; offset--) {
+          const d = new Date(Date.UTC(sYear, sMonth - 1, sDay - offset));
+          baselineDateStrs.push(d.toISOString().split("T")[0]);
+        }
+        prevDateStr = baselineDateStrs[baselineDateStrs.length - 1] || null;
+        const baselineStartDateStr = baselineDateStrs[0];
+
+        let histMinStart = null;
+        let histMaxEnd = null;
+        for (const r of userRanges.values()) {
+          const bStart = getZonedDayRange(baselineStartDateStr, r.timezone).start;
+          if (!histMinStart || bStart < histMinStart) histMinStart = bStart;
+          if (!histMaxEnd || r.periodStart > histMaxEnd) histMaxEnd = r.periodStart;
+        }
+
+        if (histMinStart && histMaxEnd && histMinStart < histMaxEnd) {
+          const [histSessRes, histShotRes, histActRes] = await Promise.allSettled([
+            sessionRepository.findOverlappingSessions({
+              userIds,
+              periodStart: histMinStart,
+              periodEnd: histMaxEnd,
+            }),
+            screenshotRepository.find({
+              userId: { in: userIds },
+              capturedAt: { gte: histMinStart, lt: histMaxEnd },
+            }),
+            activityRepository.find({
+              userId: { $in: userIds },
+              OR: [
+                { eventTimestamp: { gte: histMinStart, lt: histMaxEnd } },
+                { eventTimestamp: null, createdAt: { gte: histMinStart, lt: histMaxEnd } },
+              ],
+            }),
+          ]);
+
+          const histSessions = histSessRes.status === "fulfilled" && Array.isArray(histSessRes.value) ? histSessRes.value : [];
+          for (const s of histSessions) {
+            const uid = normalizeId(s.userId || s.user);
+            if (!histSessionsByUser.has(uid)) histSessionsByUser.set(uid, []);
+            histSessionsByUser.get(uid).push(s);
+          }
+
+          const histShots = histShotRes.status === "fulfilled" && Array.isArray(histShotRes.value) ? histShotRes.value : [];
+          for (const shot of histShots) {
+            const uid = normalizeId(shot.userId || shot.user);
+            if (!histScreenshotsByUser.has(uid)) histScreenshotsByUser.set(uid, []);
+            histScreenshotsByUser.get(uid).push(shot);
+          }
+
+          const histActs = histActRes.status === "fulfilled" && Array.isArray(histActRes.value) ? histActRes.value : [];
+          for (const act of histActs) {
+            const uid = normalizeId(act.userId || act.user);
+            if (!histActivitiesByUser.has(uid)) histActivitiesByUser.set(uid, []);
+            histActivitiesByUser.get(uid).push(act);
+          }
+        }
+      } catch (histErr) {
+        // Gracefully ignore historical lookup errors to avoid blocking attendance
       }
     }
 
@@ -418,107 +504,97 @@ export const getAttendanceData = async (req, res) => {
 
         let activityBuckets = undefined;
         let userActivityScore = null;
-        if (startDate && endDate && startDate === endDate && periodStart && periodEnd) {
+        let prevDayWorkSeconds = undefined;
+        let prevDayActivityScore = undefined;
+        let workSecondsDelta = undefined;
+        let prevDayActivityDelta = undefined;
+        let historicalAvgActivity = undefined;
+        let activityDelta = undefined;
+
+        if (isSingleDayQuery && periodStart && periodEnd) {
           try {
-            const userScreenshots = (screenshotsByUser.get(userTargetId) || []).filter((shot) => {
-              if (!shot.capturedAt) return false;
-              const dateObj = new Date(shot.capturedAt);
-              return !isNaN(dateObj.getTime()) && dateObj >= periodStart && dateObj < periodEnd;
+            const dayTelemetry = computeDayActivityBucketsAndScore({
+              screenshots: screenshotsByUser.get(userTargetId) || [],
+              activities: activitiesByUser.get(userTargetId) || [],
+              dayStart: periodStart,
+              dayEnd: periodEnd,
+              timezone,
             });
-
-            const userActivities = (activitiesByUser.get(userTargetId) || []).filter((act) => {
-              const actTime = act.eventTimestamp || act.telemetry?.firstObservedAt || act.telemetry?.measuredStart || act.createdAt;
-              if (!actTime) return false;
-              const dateObj = new Date(actTime);
-              return !isNaN(dateObj.getTime()) && dateObj >= periodStart && dateObj < periodEnd;
-            });
-
-            const screenshotBucketMap = {};
-            userScreenshots.forEach((shot) => {
-              if (!shot.capturedAt) return;
-              const dateObj = new Date(shot.capturedAt);
-              if (isNaN(dateObj.getTime())) return;
-              const parts = new Intl.DateTimeFormat("en-US", {
-                timeZone: timezone,
-                hour: "numeric",
-                minute: "numeric",
-                hourCycle: "h23",
-              }).formatToParts(dateObj);
-              const hourPart = parts.find((p) => p.type === "hour")?.value ?? "0";
-              const minutePart = parts.find((p) => p.type === "minute")?.value ?? "0";
-              const hour = parseInt(hourPart, 10);
-              const minute = parseInt(minutePart, 10);
-              const bucketKey = `${hour}:${minute < 30 ? "00" : "30"}`;
-              if (!screenshotBucketMap[bucketKey]) {
-                screenshotBucketMap[bucketKey] = { total: 0, count: 0 };
-              }
-              const rawShotScore = Number(shot.activityScore);
-              screenshotBucketMap[bucketKey].total += Number.isFinite(rawShotScore)
-                ? Math.min(100, Math.max(0, rawShotScore))
-                : 0;
-              screenshotBucketMap[bucketKey].count += 1;
-            });
-
-            const activityEventsByBucket = {};
-            userActivities.forEach((act) => {
-              const actTime = act.eventTimestamp || act.telemetry?.firstObservedAt || act.telemetry?.measuredStart || act.createdAt;
-              const dateObj = new Date(actTime);
-              const parts = new Intl.DateTimeFormat("en-US", {
-                timeZone: timezone,
-                hour: "numeric",
-                minute: "numeric",
-                hourCycle: "h23",
-              }).formatToParts(dateObj);
-              const hourPart = parts.find((p) => p.type === "hour")?.value ?? "0";
-              const minutePart = parts.find((p) => p.type === "minute")?.value ?? "0";
-              const hour = parseInt(hourPart, 10);
-              const minute = parseInt(minutePart, 10);
-              const bucketKey = `${hour}:${minute < 30 ? "00" : "30"}`;
-              if (!activityEventsByBucket[bucketKey]) {
-                activityEventsByBucket[bucketKey] = { totalActions: 0, eventCount: 0 };
-              }
-              const actions = (act.keyPresses || 0) + (act.mouseClicks || 0) + (act.mouseMoves || 0);
-              activityEventsByBucket[bucketKey].totalActions += actions;
-              activityEventsByBucket[bucketKey].eventCount += 1;
-            });
-
-            const allBucketTimes = new Set([
-              ...Object.keys(activityEventsByBucket),
-              ...Object.keys(screenshotBucketMap),
-            ]);
-
-            if (allBucketTimes.size > 0) {
-              activityBuckets = Array.from(allBucketTimes)
-                .map((time) => {
-                  let value = 0;
-                  if (screenshotBucketMap[time]) {
-                    const data = screenshotBucketMap[time];
-                    value = Math.round(data.total / data.count);
-                  } else if (activityEventsByBucket[time]) {
-                    const data = activityEventsByBucket[time];
-                    const avgActionsPerEvent = data.totalActions / (data.eventCount || 1);
-                    const score = Math.min(Math.round((avgActionsPerEvent / 30) * 100), 100);
-                    value = Math.max(score, data.totalActions > 0 ? 10 : 0);
-                  }
-                  return { time, value };
-                })
-                .sort((a, b) => {
-                  const [ah, am] = a.time.split(":").map(Number);
-                  const [bh, bm] = b.time.split(":").map(Number);
-                  return ah * 60 + am - (bh * 60 + bm);
-                });
-
-              if (activityBuckets.length > 0) {
-                const averageScore =
-                  activityBuckets.reduce((sum, item) => sum + item.value, 0) /
-                  activityBuckets.length;
-                userActivityScore = Math.min(100, Math.max(0, Math.round(averageScore)));
-              } else {
-                userActivityScore = 0;
-              }
-            }
+            activityBuckets = dayTelemetry.activityBuckets;
+            userActivityScore = dayTelemetry.activityScore;
           } catch (bucketErr) {
             // Gracefully ignore telemetry lookup errors to avoid blocking attendance
+          }
+
+          try {
+            const combinedHistSessions = dedupeById([
+              ...(histSessionsByUser.get(userTargetId) || []),
+              ...userAllSessions,
+            ]);
+            const combinedHistShots = dedupeById([
+              ...(histScreenshotsByUser.get(userTargetId) || []),
+              ...(screenshotsByUser.get(userTargetId) || []),
+            ]);
+            const combinedHistActs = dedupeById([
+              ...(histActivitiesByUser.get(userTargetId) || []),
+              ...(activitiesByUser.get(userTargetId) || []),
+            ]);
+
+            if (prevDateStr) {
+              const prevRange = getZonedDayRange(prevDateStr, timezone);
+              prevDayWorkSeconds = sumMergedSessionSeconds(
+                combinedHistSessions,
+                "work",
+                prevRange.start,
+                prevRange.end,
+                evalNow,
+              );
+              const prevTelemetry = computeDayActivityBucketsAndScore({
+                screenshots: combinedHistShots,
+                activities: combinedHistActs,
+                dayStart: prevRange.start,
+                dayEnd: prevRange.end,
+                timezone,
+              });
+              prevDayActivityScore = prevTelemetry.activityScore;
+              workSecondsDelta = prevDayWorkSeconds > 0 ? workSeconds - prevDayWorkSeconds : null;
+              prevDayActivityDelta =
+                typeof userActivityScore === "number" && typeof prevDayActivityScore === "number"
+                  ? userActivityScore - prevDayActivityScore
+                  : null;
+            }
+
+            let histScoreSum = 0;
+            let histScoreCount = 0;
+            for (const bDate of baselineDateStrs) {
+              const bRange = getZonedDayRange(bDate, timezone);
+              const bTelemetry = computeDayActivityBucketsAndScore({
+                screenshots: combinedHistShots,
+                activities: combinedHistActs,
+                dayStart: bRange.start,
+                dayEnd: bRange.end,
+                timezone,
+              });
+              if (typeof bTelemetry.activityScore === "number") {
+                histScoreSum += bTelemetry.activityScore;
+                histScoreCount += 1;
+              }
+            }
+            historicalAvgActivity =
+              histScoreCount > 0 ? Math.round(histScoreSum / histScoreCount) : null;
+
+            if (typeof prevDayActivityDelta === "number") {
+              activityDelta = prevDayActivityDelta;
+            } else if (
+              typeof userActivityScore === "number" &&
+              typeof historicalAvgActivity === "number"
+            ) {
+              activityDelta = userActivityScore - historicalAvgActivity;
+            } else {
+              activityDelta = null;
+            }
+          } catch (histCalcErr) {
+            // Gracefully ignore historical calculation errors
           }
         }
 
@@ -541,6 +617,12 @@ export const getAttendanceData = async (req, res) => {
           _id: user._id || userTargetId,
           activityBuckets,
           activityScore: userActivityScore,
+          prevDayWorkSeconds,
+          prevDayActivityScore,
+          workSecondsDelta,
+          prevDayActivityDelta,
+          historicalAvgActivity,
+          activityDelta,
           unusualActivityMinutes,
           unusualActivityMeasured,
           unusualActivityCount,
@@ -636,6 +718,129 @@ export const getAttendanceData = async (req, res) => {
     });
   }
 };
+
+/**
+ * Deduplicates database records by normalized _id/id (preserving order).
+ */
+function dedupeById(items) {
+  const seen = new Set();
+  const result = [];
+  for (const item of items || []) {
+    if (!item) continue;
+    const id = normalizeId(item._id || item.id);
+    if (id) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    result.push(item);
+  }
+  return result;
+}
+
+/**
+ * Computes 30-minute bucketed activity scores and overall day score inside [dayStart, dayEnd).
+ */
+function computeDayActivityBucketsAndScore({
+  screenshots = [],
+  activities = [],
+  dayStart,
+  dayEnd,
+  timezone,
+}) {
+  const tz = isValidTimezone(timezone) ? normalizeTimezone(timezone) : FALLBACK_TIMEZONE;
+  const tzFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  });
+
+  const toBucketKey = (dateObj) => {
+    const parts = tzFormatter.formatToParts(dateObj);
+    const hour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
+    const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
+    return `${hour}:${minute < 30 ? "00" : "30"}`;
+  };
+
+  const screenshotBucketMap = {};
+  for (const shot of screenshots) {
+    if (!shot?.capturedAt) continue;
+    const dateObj = new Date(shot.capturedAt);
+    if (isNaN(dateObj.getTime()) || dateObj < dayStart || dateObj >= dayEnd) continue;
+    const bucketKey = toBucketKey(dateObj);
+    if (!screenshotBucketMap[bucketKey]) {
+      screenshotBucketMap[bucketKey] = { total: 0, count: 0 };
+    }
+    const rawShotScore = Number(shot.activityScore);
+    screenshotBucketMap[bucketKey].total += Number.isFinite(rawShotScore)
+      ? Math.min(100, Math.max(0, rawShotScore))
+      : 0;
+    screenshotBucketMap[bucketKey].count += 1;
+  }
+
+  const activityEventsByBucket = {};
+  for (const act of activities) {
+    const actTime =
+      act?.eventTimestamp ||
+      act?.telemetry?.firstObservedAt ||
+      act?.telemetry?.measuredStart ||
+      act?.createdAt;
+    if (!actTime) continue;
+    const dateObj = new Date(actTime);
+    if (isNaN(dateObj.getTime()) || dateObj < dayStart || dateObj >= dayEnd) continue;
+    const bucketKey = toBucketKey(dateObj);
+    if (!activityEventsByBucket[bucketKey]) {
+      activityEventsByBucket[bucketKey] = { totalActions: 0, eventCount: 0 };
+    }
+    const actions = (act.keyPresses || 0) + (act.mouseClicks || 0) + (act.mouseMoves || 0);
+    activityEventsByBucket[bucketKey].totalActions += actions;
+    activityEventsByBucket[bucketKey].eventCount += 1;
+  }
+
+  const allBucketTimes = new Set([
+    ...Object.keys(activityEventsByBucket),
+    ...Object.keys(screenshotBucketMap),
+  ]);
+
+  if (allBucketTimes.size === 0) {
+    return { activityBuckets: undefined, activityScore: null };
+  }
+
+  const activityBuckets = Array.from(allBucketTimes)
+    .map((time) => {
+      let value = 0;
+      if (screenshotBucketMap[time]) {
+        const data = screenshotBucketMap[time];
+        value = Math.round(data.total / data.count);
+      } else if (activityEventsByBucket[time]) {
+        const data = activityEventsByBucket[time];
+        const avgActionsPerEvent = data.totalActions / (data.eventCount || 1);
+        const score = Math.min(Math.round((avgActionsPerEvent / 30) * 100), 100);
+        value = Math.max(score, data.totalActions > 0 ? 10 : 0);
+      }
+      return { time, value };
+    })
+    .sort((a, b) => {
+      const [ah, am] = a.time.split(":").map(Number);
+      const [bh, bm] = b.time.split(":").map(Number);
+      return ah * 60 + am - (bh * 60 + bm);
+    });
+
+  const activityScore =
+    activityBuckets.length > 0
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round(
+              activityBuckets.reduce((sum, item) => sum + item.value, 0) / activityBuckets.length,
+            ),
+          ),
+        )
+      : 0;
+
+  return { activityBuckets, activityScore };
+}
 
 /**
  * Merges overlapping session intervals of a given type inside [start, end)
