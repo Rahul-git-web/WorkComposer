@@ -134,16 +134,29 @@ export const initSocket = (server) => {
     // THEME PREFERENCE SYNCHRONIZATION
     socket.on("updateThemePreference", (data) => {
       const themeMode = data?.themeMode;
+      const timerBarTheme = data?.timerBarTheme;
+      const payload = {};
+
       if (
         themeMode === "system" ||
         themeMode === "light" ||
         themeMode === "dark"
       ) {
-        if (socket.userId) {
-          socket
-            .to(`user:${socket.userId}`)
-            .emit("themePreferenceUpdated", { themeMode });
-        }
+        payload.themeMode = themeMode;
+      }
+      if (
+        timerBarTheme === "default" ||
+        timerBarTheme === "fire" ||
+        timerBarTheme === "air" ||
+        timerBarTheme === "water"
+      ) {
+        payload.timerBarTheme = timerBarTheme;
+      }
+
+      if (Object.keys(payload).length > 0 && socket.userId) {
+        socket
+          .to(`user:${socket.userId}`)
+          .emit("themePreferenceUpdated", payload);
       }
     });
 

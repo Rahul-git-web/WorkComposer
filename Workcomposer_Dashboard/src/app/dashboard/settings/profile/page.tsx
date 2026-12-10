@@ -1,12 +1,29 @@
 "use client"
 
-import { ChevronsUpDown, Check } from 'lucide-react';
+import {
+    ChevronsUpDown,
+    Check,
+    Sparkles,
+    Flame,
+    Wind,
+    Droplets,
+    Play,
+    Square,
+    ChevronRight,
+} from 'lucide-react';
 import { MdRemoveRedEye } from "react-icons/md";
 import { MdCheckBoxOutlineBlank } from "react-icons/md";
 import { useEffect, useMemo, useRef, useState } from "react";
 import API from "@/api";
 import toast from "react-hot-toast";
 import { useDashboard } from "@/context/DashboardContext";
+import {
+    useTheme,
+    TIMER_BAR_THEME_OPTIONS,
+    getTimerBarThemeVisuals,
+    TimerBarLiveEffects,
+    type TimerBarTheme,
+} from "@/context/ThemeContext";
 import SettingsLoading from '@/components/settings/SettingsLoading';
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
 
@@ -62,6 +79,18 @@ export default function ProfilePage() {
     const [avatarFile, setAvatarFile] = useState<File | null>(null);
 
     const { user, refreshUser } = useDashboard();
+    const { effectiveTheme, timerBarTheme, setTimerBarTheme } = useTheme();
+    const previewVisuals = useMemo(
+        () => getTimerBarThemeVisuals(timerBarTheme, effectiveTheme),
+        [timerBarTheme, effectiveTheme]
+    );
+
+    const handleSelectTimerBarTheme = (nextTheme: TimerBarTheme) => {
+        setTimerBarTheme(nextTheme);
+        const label =
+            TIMER_BAR_THEME_OPTIONS.find((item) => item.id === nextTheme)?.label || nextTheme;
+        toast.success(`Draggable timer theme set to ${label}`);
+    };
 
     const isProfileDirty =
         profile.firstName !== initialProfile.firstName ||
@@ -691,6 +720,119 @@ export default function ProfilePage() {
                                         <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
                                             Controls your personal Work Time, Hourly Breakdown charts, and reports independently of your organization&apos;s timezone.
                                         </p>
+                                    </div>
+
+                                    {/* Draggable Timer Card Theme Selector + Live Preview */}
+                                    <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <label className="block text-sm/6 font-medium text-gray-900 dark:text-gray-200">
+                                                    Draggable Timer Theme
+                                                </label>
+                                                <p className="text-xs text-gray-500 dark:text-slate-400">
+                                                    Customize the always-on-top desktop tracking bar appearance.
+                                                </p>
+                                            </div>
+                                            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                                Applies live
+                                            </span>
+                                        </div>
+
+                                        {/* Live Preview Card */}
+                                        <div className="rounded-xl border border-gray-200 dark:border-[#22324D] bg-slate-100/70 dark:bg-[#090F1D]/80 p-3 flex items-center justify-center">
+                                            <div
+                                                data-testid="timer-bar-theme-preview"
+                                                data-timer-theme={timerBarTheme}
+                                                className={`relative w-full max-w-[410px] h-[36px] rounded-xl border backdrop-blur-2xl flex items-center justify-between gap-2 px-2.5 overflow-hidden transition-all duration-300 ${previewVisuals.cardClass}`}
+                                            >
+                                                <div className={`pointer-events-none absolute -left-6 -top-8 h-20 w-20 rounded-full blur-xl ${previewVisuals.orbClasses[0]}`} />
+                                                <div className={`pointer-events-none absolute left-1/3 -bottom-8 h-20 w-24 rounded-full blur-xl ${previewVisuals.orbClasses[1]}`} />
+                                                <div className={`pointer-events-none absolute right-12 -top-6 h-16 w-16 rounded-full blur-lg ${previewVisuals.orbClasses[2]}`} />
+                                                <div className={`pointer-events-none absolute -right-6 -bottom-6 h-20 w-20 rounded-full blur-xl ${previewVisuals.orbClasses[3]}`} />
+                                                <TimerBarLiveEffects theme={timerBarTheme} />
+                                                <div className={`pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r ${previewVisuals.topAccentClass}`} />
+
+                                                <div className="relative z-10 flex items-center gap-2 min-w-0">
+                                                    <div className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${previewVisuals.workingIconBoxClass}`}>
+                                                        <Play size={10} fill="currentColor" className={`${previewVisuals.workingIconClass} translate-x-[0.5px]`} />
+                                                    </div>
+                                                    <span className={`font-mono text-[14px] leading-none font-bold tracking-wide tabular-nums ${previewVisuals.timerTextClass}`}>
+                                                        00:42:18
+                                                    </span>
+                                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${previewVisuals.workingBadgeClass}`}>
+                                                        <span className={`inline-flex rounded-full h-1.5 w-1.5 ${previewVisuals.workingDotClass}`} />
+                                                        <span>Working</span>
+                                                    </span>
+                                                </div>
+
+                                                <div className={`relative z-10 flex items-center gap-0.5 shrink-0 rounded-lg border p-0.5 backdrop-blur-md ${previewVisuals.actionsBoxClass}`}>
+                                                    <span className="h-6 w-6 flex items-center justify-center rounded-md">
+                                                        <Square size={9} fill="currentColor" className={previewVisuals.actionIconClass} />
+                                                    </span>
+                                                    <div className={`h-3 w-px ${previewVisuals.dividerClass}`} />
+                                                    <span className="h-6 w-6 flex items-center justify-center rounded-md">
+                                                        <ChevronRight size={12} className={previewVisuals.actionIconClass} />
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* 4 Theme Options */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Draggable timer card theme">
+                                            {TIMER_BAR_THEME_OPTIONS.map((option) => {
+                                                const isSelected = timerBarTheme === option.id;
+                                                const IconComponent =
+                                                    option.id === "fire"
+                                                        ? Flame
+                                                        : option.id === "air"
+                                                        ? Wind
+                                                        : option.id === "water"
+                                                        ? Droplets
+                                                        : Sparkles;
+                                                const iconTone =
+                                                    option.id === "fire"
+                                                        ? "bg-orange-50 dark:bg-orange-950/50 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800/60"
+                                                        : option.id === "air"
+                                                        ? "bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-300 border-sky-200 dark:border-sky-800/60"
+                                                        : option.id === "water"
+                                                        ? "bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 border-cyan-200 dark:border-cyan-800/60"
+                                                        : "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/60";
+
+                                                return (
+                                                    <button
+                                                        key={option.id}
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={isSelected}
+                                                        data-testid={`timer-bar-theme-option-${option.id}`}
+                                                        onClick={() => handleSelectTimerBarTheme(option.id)}
+                                                        className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                                                            isSelected
+                                                                ? "border-indigo-500 dark:border-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/40"
+                                                                : "border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#1E293B]/60 hover:border-gray-300 dark:hover:border-slate-600"
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${iconTone}`}>
+                                                                <IconComponent className="h-4 w-4" />
+                                                            </div>
+                                                            <div className="min-w-0">
+                                                                <div className="text-xs font-semibold text-gray-900 dark:text-white truncate">
+                                                                    {option.label}
+                                                                </div>
+                                                                <div className="text-[11px] text-gray-500 dark:text-slate-400 truncate">
+                                                                    {option.subtitle}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        {isSelected && (
+                                                            <Check className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
 
                                     <div className="pt-4 text-center">

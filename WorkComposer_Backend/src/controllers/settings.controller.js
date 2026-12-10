@@ -260,6 +260,27 @@ function saveThemePreferences(prefs) {
   }
 }
 
+const VALID_THEME_MODES = new Set(["system", "light", "dark"]);
+const VALID_TIMER_BAR_THEMES = new Set(["default", "fire", "air", "water"]);
+
+function normalizeUserThemeEntry(raw) {
+  if (typeof raw === "string") {
+    return {
+      themeMode: VALID_THEME_MODES.has(raw) ? raw : "system",
+      timerBarTheme: "default",
+    };
+  }
+  if (raw && typeof raw === "object") {
+    return {
+      themeMode: VALID_THEME_MODES.has(raw.themeMode) ? raw.themeMode : "system",
+      timerBarTheme: VALID_TIMER_BAR_THEMES.has(raw.timerBarTheme)
+        ? raw.timerBarTheme
+        : "default",
+    };
+  }
+  return { themeMode: "system", timerBarTheme: "default" };
+}
+
 export const getThemePreference = async (req, res) => {
   try {
     const userId = (req.user?._id || req.user?.id)?.toString();
@@ -267,8 +288,8 @@ export const getThemePreference = async (req, res) => {
       return res.status(401).json({ message: "Unauthorized" });
     }
     const prefs = loadThemePreferences();
-    const themeMode = prefs[userId] || "system";
-    return res.status(200).json({ themeMode });
+    const { themeMode, timerBarTheme } = normalizeUserThemeEntry(prefs[userId]);
+    return res.status(200).json({ themeMode, timerBarTheme });
   } catch (error) {
     console.error("Failed to get theme preference:", error);
     return res.status(500).json({ message: "Failed to get theme preference" });
@@ -281,26 +302,45 @@ export const updateThemePreference = async (req, res) => {
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
     }
-    const { themeMode } = req.body;
-    if (
-      themeMode !== "system" &&
-      themeMode !== "light" &&
-      themeMode !== "dark"
-    ) {
+    const { themeMode, timerBarTheme } = req.body || {};
+
+    if (themeMode === undefined && timerBarTheme === undefined) {
+      return res.status(400).json({
+        message: "Must provide themeMode or timerBarTheme",
+      });
+    }
+
+    if (themeMode !== undefined && !VALID_THEME_MODES.has(themeMode)) {
       return res.status(400).json({
         message: "Invalid theme mode. Must be system, light, or dark",
       });
     }
 
+    if (timerBarTheme !== undefined && !VALID_TIMER_BAR_THEMES.has(timerBarTheme)) {
+      return res.status(400).json({
+        message: "Invalid timer bar theme. Must be default, fire, air, or water",
+      });
+    }
+
     const prefs = loadThemePreferences();
-    prefs[userId] = themeMode;
+    const current = normalizeUserThemeEntry(prefs[userId]);
+    const nextEntry = {
+      themeMode: themeMode !== undefined ? themeMode : current.themeMode,
+      timerBarTheme: timerBarTheme !== undefined ? timerBarTheme : current.timerBarTheme,
+    };
+
+    // Preserve string format when timerBarTheme remains default unless already object
+    prefs[userId] =
+      nextEntry.timerBarTheme === "default" && typeof prefs[userId] !== "object"
+        ? nextEntry.themeMode
+        : nextEntry;
     saveThemePreferences(prefs);
 
     // Broadcast across socket for active clients in user room
     try {
       const io = getIO();
       if (io) {
-        io.to(`user:${userId}`).emit("themePreferenceUpdated", { themeMode });
+        io.to(`user:${userId}`).emit("themePreferenceUpdated", nextEntry);
       }
     } catch (socketErr) {
       console.error(
@@ -309,7 +349,7 @@ export const updateThemePreference = async (req, res) => {
       );
     }
 
-    return res.status(200).json({ themeMode });
+    return res.status(200).json(nextEntry);
   } catch (error) {
     console.error("Failed to update theme preference:", error);
     return res
