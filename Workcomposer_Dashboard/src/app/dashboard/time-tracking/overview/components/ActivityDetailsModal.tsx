@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { BsBarChart } from "react-icons/bs";
 import { HiOutlineClock } from "react-icons/hi";
 import { PiInfo } from "react-icons/pi";
@@ -104,7 +105,7 @@ const ActivityDetailsModal = ({
 
 
                         <div className="border-t border-gray-200 dark:border-slate-700 pt-5 mb-5">
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
 
                                 <div className="flex items-center">
                                     <HiOutlineClock className="h-5 w-5 mr-2 text-indigo-600 dark:text-indigo-400" />
@@ -117,15 +118,15 @@ const ActivityDetailsModal = ({
                                     </span>
                                 </div>
 
-                                <a
-                                    href="https://www.workcomposer.com/wc/idle-time-tracking-software/"
+                                <Link
+                                    href="/docs#idle-tracking"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center text-indigo-600 dark:text-indigo-400 text-sm hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors"
                                 >
                                     <PiInfo className="h-4 w-4 mr-1" />
                                     Read more about Idle Time Tracking
-                                </a>
+                                </Link>
 
                             </div>
                         </div>
