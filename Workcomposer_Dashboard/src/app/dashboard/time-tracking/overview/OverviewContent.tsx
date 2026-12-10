@@ -7,7 +7,8 @@ import { Clock3, ChevronDown, Info, ArrowDownToLine, Code2, X, User, Check, Copy
 import Papa from "papaparse";
 import { FiPlusCircle, FiMinusCircle } from "react-icons/fi";
 import { useOptionalTimer } from "@/context/TimerContext";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import UserAnalyticsSection from "./components/UserAnalyticsSection";
 import DailyActivityTimeline from "./components/DailyActivityTimeline";
 import { useDashboard } from "@/context/DashboardContext";
@@ -98,12 +99,15 @@ function HeaderTooltip({ label, tip }: { label: string; tip: string }) {
       >
         <HelpCircle className="w-3.5 h-3.5" />
       </span>
-      <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-48 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[10px] font-normal normal-case tracking-normal leading-snug shadow-lg border border-slate-700 z-50 text-left">
+      <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-48 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[10px] font-normal normal-case tracking-normal leading-snug shadow-lg border border-slate-700 z-50 text-left">
         {tip}
       </span>
     </span>
   );
 }
+
+const TEAM_TABLE_GRID_CLASS =
+  "hidden lg:grid lg:grid-cols-[minmax(180px,2.25fr)_minmax(102px,1.0fr)_minmax(72px,0.75fr)_minmax(66px,0.7fr)_minmax(120px,1.35fr)_minmax(94px,1.0fr)_minmax(145px,168px)_auto] gap-2.5";
 
 function TrendSparkline({
   slots,
@@ -130,7 +134,7 @@ function TrendSparkline({
 
   return (
     <div
-      className="relative flex items-end gap-[1.5px] h-7 w-full max-w-[140px] mx-auto px-0.5 select-none"
+      className="relative flex items-end gap-[2px] h-8 w-full max-w-[164px] mx-auto px-0.5 select-none"
       onMouseLeave={() => setHoveredIdx(null)}
     >
       {slots.map((slot, idx) => {
@@ -156,7 +160,7 @@ function TrendSparkline({
           >
             <div
               style={{ height: `${heightPct}%` }}
-              className={`w-full rounded-t-[1px] transition-all duration-100 ${barColor}`}
+              className={`w-full rounded-t-[2px] transition-all duration-100 ${barColor}`}
             />
           </div>
         );
@@ -194,6 +198,11 @@ export default function OverviewContent({
   onRemoveTime,
 }: Props) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuCoords, setMenuCoords] = useState<{
+    top: number;
+    left: number;
+    openUp: boolean;
+  } | null>(null);
   const [expandedUsers, setExpandedUsers] = useState<Record<string, boolean>>({});
   const [initializedUsers, setInitializedUsers] = useState<Record<string, boolean>>({});
   const [showRetentionModal, setShowRetentionModal] = useState<boolean>(false);
@@ -209,6 +218,7 @@ export default function OverviewContent({
   };
 
   const menuRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const portalMenuRef = useRef<HTMLDivElement | null>(null);
   const timerContext = useOptionalTimer();
   const isTracking = timerContext?.isTracking ?? false;
   const displayedWorkSeconds = timerContext?.displayedWorkSeconds;
@@ -216,6 +226,47 @@ export default function OverviewContent({
   const { timezone, setReportRange } = useTimeTracking();
 
   const isTeamReport = isTeamReportAccess(user);
+
+  const closeActionMenu = useCallback(() => {
+    setOpenMenuId(null);
+    setMenuCoords(null);
+  }, []);
+
+  const updateActionMenuCoords = useCallback((itemId: string) => {
+    const triggerEl = menuRefs.current[itemId];
+    if (!triggerEl || typeof window === "undefined") return;
+
+    const rect = triggerEl.getBoundingClientRect();
+    const menuWidth = 208; // w-52
+    const estimatedMenuHeight =
+      user?.role === "owner" || user?.role === "admin" ? 120 : 80;
+    const viewportMargin = 8;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUp = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+
+    const left = Math.min(
+      window.innerWidth - menuWidth - viewportMargin,
+      Math.max(viewportMargin, rect.right - menuWidth)
+    );
+    const top = openUp
+      ? Math.max(viewportMargin + estimatedMenuHeight, rect.top - 8)
+      : Math.min(
+          window.innerHeight - estimatedMenuHeight - viewportMargin,
+          rect.bottom + 8
+        );
+
+    setMenuCoords({ top, left, openUp });
+  }, [user?.role]);
+
+  const handleToggleActionMenu = (itemId: string) => {
+    if (openMenuId === itemId) {
+      closeActionMenu();
+      return;
+    }
+    setOpenMenuId(itemId);
+    updateActionMenuCoords(itemId);
+  };
 
   const isSingleDayToday = (() => {
     try {
@@ -230,25 +281,45 @@ export default function OverviewContent({
   })();
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (!openMenuId) return;
+    if (!openMenuId) return;
 
-      const currentMenu = menuRefs.current[openMenuId];
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const currentTrigger = menuRefs.current[openMenuId];
+      const currentPortal = portalMenuRef.current;
 
       if (
-        currentMenu &&
-        !currentMenu.contains(event.target as Node)
+        (currentTrigger && currentTrigger.contains(target)) ||
+        (currentPortal && currentPortal.contains(target))
       ) {
-        setOpenMenuId(null);
+        return;
+      }
+
+      closeActionMenu();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeActionMenu();
       }
     };
 
+    const handleViewportChange = () => {
+      closeActionMenu();
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleViewportChange, true);
+    window.addEventListener("resize", handleViewportChange);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleViewportChange, true);
+      window.removeEventListener("resize", handleViewportChange);
     };
-  }, [openMenuId]);
+  }, [openMenuId, closeActionMenu]);
 
   const parseTimeToSeconds = (timeStr?: string | null): number => {
     if (!timeStr) return 0;
@@ -631,9 +702,11 @@ export default function OverviewContent({
 
           {/* 9-Column Table Container */}
           <div className="w-full rounded-2xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#0F172A] overflow-visible shadow-xs">
+            <div className="w-full lg:overflow-x-auto xl:overflow-visible">
+              <div className="w-full lg:min-w-[920px]">
 
-            {/* Table Column Header (9 Columns on large screens) */}
-            <div className="hidden lg:grid lg:grid-cols-[minmax(190px,2.2fr)_minmax(108px,1.1fr)_minmax(78px,0.85fr)_minmax(74px,0.8fr)_minmax(128px,1.5fr)_minmax(98px,1.15fr)_minmax(120px,1.45fr)_auto] gap-3 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-[#22324D] bg-gray-50/80 dark:bg-[#1E293B]/70 rounded-t-2xl">
+                {/* Table Column Header (9 Columns on large screens) */}
+                <div className={`${TEAM_TABLE_GRID_CLASS} px-4 sm:px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-[#22324D] bg-gray-50/80 dark:bg-[#1E293B]/70 rounded-t-2xl`}>
               <div className="flex items-center gap-1">
                 <span>Person</span>
                 <span className="text-[10px] text-indigo-500 dark:text-indigo-400">▲</span>
@@ -755,7 +828,7 @@ export default function OverviewContent({
                     className="w-full min-w-0 border-b border-gray-100 dark:border-[#22324D]/80 last:border-b-0 last:rounded-b-2xl p-4 sm:p-5 transition-colors hover:bg-gray-50/50 dark:hover:bg-[#1E293B]/20"
                   >
                     {/* Large Screen 9-Column Row */}
-                    <div className="hidden lg:grid lg:grid-cols-[minmax(190px,2.2fr)_minmax(108px,1.1fr)_minmax(78px,0.85fr)_minmax(74px,0.8fr)_minmax(128px,1.5fr)_minmax(98px,1.15fr)_minmax(120px,1.45fr)_auto] gap-3 items-center">
+                    <div className={`${TEAM_TABLE_GRID_CLASS} items-center`}>
                       {/* 1. Person */}
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="flex-shrink-0">
@@ -925,47 +998,13 @@ export default function OverviewContent({
                             type="button"
                             title="Add / edit time"
                             aria-label={`Add or edit time for ${item.name}`}
-                            onClick={() => {
-                              setOpenMenuId(
-                                openMenuId === item.id ? null : item.id
-                              );
-                            }}
+                            aria-expanded={openMenuId === item.id}
+                            aria-haspopup="menu"
+                            onClick={() => handleToggleActionMenu(item.id)}
                             className="flex items-center justify-center p-1.5 border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#1E293B] hover:bg-gray-50 dark:hover:bg-[#273549] text-gray-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl transition-colors cursor-pointer shadow-2xs"
                           >
                             <FaRegEdit className="w-3.5 h-3.5" />
                           </button>
-
-                          {openMenuId === item.id && (
-                            <div className="absolute right-0 mt-2 w-52 max-w-[90vw] rounded-xl bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-[#22324D] shadow-xl z-50 py-2">
-                              <div className="px-4 pb-2 text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-wider">
-                                Time Options
-                              </div>
-
-                              <div
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  onAddManualTime();
-                                }}
-                                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 dark:hover:bg-[#273549] text-gray-700 dark:text-gray-200 text-xs font-medium cursor-pointer transition-colors"
-                              >
-                                <FiPlusCircle className="text-emerald-500 w-4 h-4" />
-                                Add Manual Time
-                              </div>
-
-                              {(user?.role === "owner" || user?.role === "admin") && (
-                                <div
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    onRemoveTime();
-                                  }}
-                                  className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 dark:hover:bg-[#273549] text-gray-700 dark:text-gray-200 text-xs font-medium cursor-pointer transition-colors"
-                                >
-                                  <FiMinusCircle className="text-rose-500 w-4 h-4" />
-                                  Remove Time
-                                </div>
-                              )}
-                            </div>
-                          )}
                         </div>
 
                         {/* Accordion Chevron */}
@@ -1197,6 +1236,8 @@ export default function OverviewContent({
               })
             )}
 
+              </div>
+            </div>
           </div>
 
         </div>
@@ -1280,6 +1321,58 @@ export default function OverviewContent({
           </div>
         </div>
       )}
+
+      {/* Portaled Unclipped Time Options Menu */}
+      {openMenuId &&
+        menuCoords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={portalMenuRef}
+            role="menu"
+            aria-label="Time Options"
+            style={{
+              position: "fixed",
+              top: menuCoords.top,
+              left: menuCoords.left,
+              transform: menuCoords.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className="w-52 max-w-[calc(100vw-16px)] rounded-xl bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-[#22324D] shadow-xl z-[90] py-2"
+          >
+            <div className="px-4 pb-2 text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-wider">
+              Time Options
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeActionMenu();
+                onAddManualTime();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-50 dark:hover:bg-[#273549] text-gray-700 dark:text-gray-200 text-xs font-medium cursor-pointer transition-colors text-left"
+            >
+              <FiPlusCircle className="text-emerald-500 w-4 h-4 shrink-0" />
+              <span>Add Manual Time</span>
+            </button>
+
+            {(user?.role === "owner" || user?.role === "admin") && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeActionMenu();
+                  onRemoveTime();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-50 dark:hover:bg-[#273549] text-gray-700 dark:text-gray-200 text-xs font-medium cursor-pointer transition-colors text-left"
+              >
+                <FiMinusCircle className="text-rose-500 w-4 h-4 shrink-0" />
+                <span>Remove Time</span>
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
