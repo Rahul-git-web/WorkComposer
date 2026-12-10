@@ -52,6 +52,7 @@ function serializeManagerSummaries(user) {
   const candidates = rawList.length > 0 ? rawList : (user?.manager ? [user.manager] : []);
   for (const item of candidates) {
     if (!item || typeof item !== "object") continue;
+    if (String(item.role || "").toLowerCase() === ROLE_NAMES.OWNER) continue;
     const id = normalizeId(item._id || item.id);
     if (!id || seen.has(id)) continue;
     seen.add(id);
@@ -69,9 +70,10 @@ function serializeManagerSummaries(user) {
 
 function isEligibleManagerUser(candidateUser, roleDoc = null) {
   if (!candidateUser || candidateUser.isArchived) return false;
+  if (String(candidateUser.role || "").toLowerCase() === ROLE_NAMES.OWNER) return false;
   const ctx = resolveEffectiveAuthContext(candidateUser, roleDoc);
+  if (ctx.effectiveRoleName === ROLE_NAMES.OWNER) return false;
   return (
-    ctx.effectiveRoleName === ROLE_NAMES.OWNER ||
     ctx.effectiveRoleName === ROLE_NAMES.ADMIN ||
     ctx.effectiveRoleName === ROLE_NAMES.MANAGER ||
     ctx.effectiveReportAccess === "managed" ||
@@ -107,8 +109,8 @@ export const getUsers = async (req, res) => {
         organization: currentUser.organization,
       })
         .populate("team", "name")
-        .populate("manager", "firstName lastName email")
-        .populate("managers", "firstName lastName email")
+        .populate("manager", "firstName lastName email role")
+        .populate("managers", "firstName lastName email role")
         .select("-password");
     } else if (currentUser.role === "admin") {
       // ADMIN = all except owner
@@ -117,8 +119,8 @@ export const getUsers = async (req, res) => {
         role: { $ne: "owner" },
       })
         .populate("team", "name")
-        .populate("manager", "firstName lastName email")
-        .populate("managers", "firstName lastName email")
+        .populate("manager", "firstName lastName email role")
+        .populate("managers", "firstName lastName email role")
         .select("-password -refreshToken");
     } else if (currentUser.role === "manager") {
       // MANAGER = self + managed users
@@ -128,8 +130,8 @@ export const getUsers = async (req, res) => {
         $or: [{ _id: currentUser._id }, { manager: currentUser._id }],
       })
         .populate("team", "name")
-        .populate("manager", "firstName lastName email")
-        .populate("managers", "firstName lastName email")
+        .populate("manager", "firstName lastName email role")
+        .populate("managers", "firstName lastName email role")
         .select("-password -refreshToken");
     } else {
       //USER = only self
@@ -137,8 +139,8 @@ export const getUsers = async (req, res) => {
         _id: currentUser._id,
       })
         .populate("team", "name")
-        .populate("manager", "firstName lastName email")
-        .populate("managers", "firstName lastName email")
+        .populate("manager", "firstName lastName email role")
+        .populate("managers", "firstName lastName email role")
         .select("-password -refreshToken");
     }
 
@@ -1123,8 +1125,8 @@ export const getUserProfile = async (req, res) => {
       _id: targetUserId,
       organization: currentUser.organization,
     })
-      .populate("manager", "firstName lastName email")
-      .populate("managers", "firstName lastName email")
+      .populate("manager", "firstName lastName email role")
+      .populate("managers", "firstName lastName email role")
       .populate("team", "name")
       .select(
         "-password -refreshToken -twoFactorCode -twoFactorExpires -verificationToken -verificationTokenExpire -resetToken -resetTokenExpire"
@@ -1288,8 +1290,8 @@ export const getAllUsersWithInvites = async (req, res) => {
     // ACTIVE USERS
     const users = await User.find(userQuery)
       .populate("team", "name")
-      .populate("manager", "firstName lastName email")
-      .populate("managers", "firstName lastName email")
+      .populate("manager", "firstName lastName email role")
+      .populate("managers", "firstName lastName email role")
       .select("-password");
 
     // PENDING INVITES
@@ -3252,8 +3254,8 @@ export const exportUsersHierarchy = async (req, res) => {
     const users = await User.find({
       organization: req.user.organization,
     })
-      .populate("manager", "firstName lastName email")
-      .populate("managers", "firstName lastName email")
+      .populate("manager", "firstName lastName email role")
+      .populate("managers", "firstName lastName email role")
       .select("firstName lastName email team manager managers");
 
     const data = users.map((user) => {
@@ -3303,15 +3305,27 @@ export const exportManagersHierarchy = async (req, res) => {
       organization: req.user.organization,
     }).select("_id firstName lastName email team role roleRef manager managers isArchived");
 
+    const ownerIds = new Set(
+      orgUsers
+        .filter((u) => String(u.role || "").toLowerCase() === ROLE_NAMES.OWNER)
+        .map((u) => normalizeId(u._id || u.id))
+        .filter(Boolean),
+    );
+
     const countsMap = new Map();
     for (const u of orgUsers) {
       for (const mId of extractManagerIds(u)) {
-        countsMap.set(mId, (countsMap.get(mId) || 0) + 1);
+        if (!ownerIds.has(mId)) {
+          countsMap.set(mId, (countsMap.get(mId) || 0) + 1);
+        }
       }
     }
 
     const managers = orgUsers.filter(
-      (u) => !u.isArchived && (u.role === "manager" || (countsMap.get(normalizeId(u._id || u.id)) || 0) > 0),
+      (u) =>
+        !u.isArchived &&
+        String(u.role || "").toLowerCase() !== ROLE_NAMES.OWNER &&
+        (u.role === "manager" || (countsMap.get(normalizeId(u._id || u.id)) || 0) > 0),
     );
 
     const data = managers.map((manager) => ({

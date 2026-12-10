@@ -86,11 +86,26 @@ router.get("/me", protect, async (req, res) => {
     const user = await User.findById(req.user._id)
       .populate("organization", "name timezone")
       .populate("reportTeam")
-      .populate("manager", "firstName lastName email")
-      .populate("managers", "firstName lastName email")
+      .populate("manager", "firstName lastName email role")
+      .populate("managers", "firstName lastName email role")
       .select("-password -refreshToken");
 
     const userObj = user.toObject();
+
+    const filteredManagers = Array.isArray(userObj.managers)
+      ? userObj.managers.filter(
+          (m) => m && typeof m === "object" && String(m.role || "").toLowerCase() !== "owner"
+        )
+      : [];
+    userObj.managers = filteredManagers;
+    if (
+      filteredManagers.length > 0 ||
+      (userObj.manager &&
+        typeof userObj.manager === "object" &&
+        String(userObj.manager.role || "").toLowerCase() === "owner")
+    ) {
+      userObj.manager = filteredManagers[0] || null;
+    }
 
     const roleDoc = user.roleRef
       ? await Role.findById(user.roleRef)

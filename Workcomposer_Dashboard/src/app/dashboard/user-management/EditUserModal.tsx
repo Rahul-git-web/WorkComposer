@@ -29,6 +29,13 @@ const extractManagerIdsFromUser = (u: any): string[] => {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const item of rawList) {
+        if (
+            typeof item === "object" &&
+            item !== null &&
+            String(item.role || "").toLowerCase() === "owner"
+        ) {
+            continue;
+        }
         const id =
             typeof item === "object" && item !== null ? item._id || item.id : item;
         if (typeof id === "string" && id && !seen.has(id)) {
@@ -73,7 +80,7 @@ const EditUserModal = ({
         if (!cid || cid === targetUserId) return false;
         if (candidate?.isArchived || candidate?.status === "archived") return false;
         const roleLower = (candidate?.role || "").toLowerCase();
-        return roleLower === "manager" || roleLower === "admin" || roleLower === "owner";
+        return roleLower === "manager" || roleLower === "admin";
     });
 
     const toggleManagerSelection = (managerId: string) => {

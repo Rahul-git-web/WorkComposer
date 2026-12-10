@@ -822,8 +822,8 @@ export const getOverviewData = async (req, res) => {
     }
 
     const users = await User.find(userQuery)
-      .populate("manager", "firstName lastName email")
-      .populate("managers", "firstName lastName email")
+      .populate("manager", "firstName lastName email role")
+      .populate("managers", "firstName lastName email role")
       .populate("team", "name")
       .select("-password");
 
@@ -1161,25 +1161,60 @@ export const getOverviewData = async (req, res) => {
 
           managers: Array.isArray(user.managers)
             ? user.managers
-                .filter((m) => m && typeof m === "object")
+                .filter(
+                  (m) =>
+                    m &&
+                    typeof m === "object" &&
+                    String(m.role || "").toLowerCase() !== "owner",
+                )
                 .map((m) => ({
                   _id: normalizeId(m._id || m.id),
                   id: normalizeId(m._id || m.id),
                   firstName: m.firstName,
                   lastName: m.lastName,
                   email: m.email,
+                  ...(m.role ? { role: m.role } : {}),
                 }))
             : [],
 
-          manager: user.manager
-            ? {
-                _id: normalizeId(user.manager._id || user.manager.id),
-                id: normalizeId(user.manager._id || user.manager.id),
-                firstName: user.manager.firstName,
-                lastName: user.manager.lastName,
-                email: user.manager.email,
-              }
-            : null,
+          manager:
+            Array.isArray(user.managers) &&
+            user.managers.some(
+              (m) =>
+                m &&
+                typeof m === "object" &&
+                String(m.role || "").toLowerCase() !== "owner",
+            )
+              ? (() => {
+                  const firstValid = user.managers.find(
+                    (m) =>
+                      m &&
+                      typeof m === "object" &&
+                      String(m.role || "").toLowerCase() !== "owner",
+                  );
+                  return firstValid
+                    ? {
+                        _id: normalizeId(firstValid._id || firstValid.id),
+                        id: normalizeId(firstValid._id || firstValid.id),
+                        firstName: firstValid.firstName,
+                        lastName: firstValid.lastName,
+                        email: firstValid.email,
+                        ...(firstValid.role ? { role: firstValid.role } : {}),
+                      }
+                    : null;
+                })()
+              : user.manager &&
+                  typeof user.manager === "object" &&
+                  String(user.manager.role || "").toLowerCase() !== "owner"
+                ? {
+                    _id: normalizeId(user.manager._id || user.manager.id),
+                    id: normalizeId(user.manager._id || user.manager.id),
+                    firstName: user.manager.firstName,
+                    lastName: user.manager.lastName,
+                    email: user.manager.email,
+                    ...(user.manager.role ? { role: user.manager.role } : {}),
+                  }
+                : null,
 
           team: user.team || "Default team",
 

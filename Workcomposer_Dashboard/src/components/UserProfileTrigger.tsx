@@ -46,17 +46,33 @@ export default function UserProfileTrigger({
 
             // Guard against late out-of-order responses
             if (requestId === activeRequestIdRef.current) {
+                const stripOwnerManagers = (list: unknown) =>
+                    Array.isArray(list)
+                        ? list.filter(
+                            (m: any) =>
+                                !(
+                                    typeof m === "object" &&
+                                    m !== null &&
+                                    String(m.role || "").toLowerCase() === "owner"
+                                )
+                        )
+                        : [];
+
+                const resolvedManagers = data
+                    ? Array.isArray(data.managers)
+                        ? stripOwnerManagers(data.managers)
+                        : data.manager
+                          ? stripOwnerManagers([data.manager])
+                          : Array.isArray(user?.managers) && user.managers.length > 0
+                            ? stripOwnerManagers(user.managers)
+                            : []
+                    : [];
+
                 const resolvedProfile = data
                     ? {
                         ...data,
-                        managers:
-                            Array.isArray(data.managers) && data.managers.length > 0
-                                ? data.managers
-                                : Array.isArray(user?.managers) && user.managers.length > 0
-                                    ? user.managers
-                                    : data.manager
-                                        ? [data.manager]
-                                        : [],
+                        managers: resolvedManagers,
+                        manager: resolvedManagers[0] || null,
                     }
                     : data;
                 setProfileUser(resolvedProfile);

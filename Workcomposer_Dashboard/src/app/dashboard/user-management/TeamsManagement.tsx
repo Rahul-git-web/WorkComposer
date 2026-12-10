@@ -87,12 +87,11 @@ export default function TeamsManagement({
     const managerSource = allManagerCandidates.length > 0 ? allManagerCandidates : users;
     const managers = Array.isArray(managerSource)
         ? managerSource.filter(
-            (u: any) =>
-                !u.isArchived &&
-                u.status !== "archived" &&
-                (u.role?.toLowerCase() === "manager" ||
-                    u.role?.toLowerCase() === "admin" ||
-                    u.role?.toLowerCase() === "owner")
+            (u: any) => {
+                if (u.isArchived || u.status === "archived") return false;
+                const roleLower = String(u.role || "").toLowerCase();
+                return roleLower === "manager" || roleLower === "admin";
+            }
         ) : [];
 
     useEffect(() => {
@@ -105,6 +104,11 @@ export default function TeamsManagement({
             .catch(() => {});
     }, []);
 
+    const isOwnerManagerEntry = (item: any): boolean =>
+        typeof item === "object" &&
+        item !== null &&
+        String(item.role || "").toLowerCase() === "owner";
+
     const extractAssignedManagerIds = (u: any): string[] => {
         const rawList = Array.isArray(u?.managers) && u.managers.length > 0
             ? u.managers
@@ -114,6 +118,7 @@ export default function TeamsManagement({
         const seen = new Set<string>();
         const out: string[] = [];
         for (const item of rawList) {
+            if (isOwnerManagerEntry(item)) continue;
             const id = typeof item === "object" && item !== null ? item._id || item.id : item;
             if (typeof id === "string" && id && !seen.has(id)) {
                 seen.add(id);
@@ -132,7 +137,7 @@ export default function TeamsManagement({
         const seen = new Set<string>();
         const out: string[] = [];
         for (const item of rawList) {
-            if (!item || typeof item !== "object") continue;
+            if (!item || typeof item !== "object" || isOwnerManagerEntry(item)) continue;
             const label = `${item.firstName ?? ""} ${item.lastName ?? ""}`.trim() || item.name || item.email || "";
             if (label && !seen.has(label)) {
                 seen.add(label);

@@ -65,7 +65,7 @@ const AddUsers = ({
     const cid = candidate?._id || candidate?.id;
     if (!cid || candidate?.isArchived || candidate?.status === "archived") return false;
     const roleLower = (candidate?.role || "").toLowerCase();
-    return roleLower === "manager" || roleLower === "admin" || roleLower === "owner";
+    return roleLower === "manager" || roleLower === "admin";
   });
 
   const formatManagerLabel = (m: any) => {

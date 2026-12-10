@@ -89,19 +89,32 @@ export function mapUserToProfileData(
         resolvedTeam = OBJECT_ID_REGEX.test(trimmed) ? "Default team" : trimmed;
     }
 
-    // Manager formatting with raw 24-hex ObjectId suppression (supports multi-manager arrays + legacy single manager)
-    const rawManagerEntries =
-        Array.isArray(user.managers) && user.managers.length > 0
-            ? user.managers
-            : user.manager
-            ? [user.manager]
-            : [];
+    // Manager formatting with raw 24-hex ObjectId suppression & owner exclusion (supports multi-manager arrays + legacy single manager)
+    const isOwnerManager = (entry: any): boolean =>
+        typeof entry === "object" &&
+        entry !== null &&
+        String(entry.role || "").toLowerCase() === "owner";
+
+    const nonOwnerManagerEntries = Array.isArray(user.managers)
+        ? user.managers.filter((entry: any) => !isOwnerManager(entry))
+        : [];
+    const fallbackManagers =
+        user.manager && !isOwnerManager(user.manager) ? [user.manager] : [];
+
+    const rawManagerEntries = Array.isArray(user.managers)
+        ? nonOwnerManagerEntries.length > 0
+            ? nonOwnerManagerEntries
+            : user.managers.length === 0
+              ? fallbackManagers
+              : []
+        : fallbackManagers;
 
     const resolvedManagers: string[] = [];
     const seenManagers = new Set<string>();
     for (const entry of rawManagerEntries) {
         let candidateName = "";
         if (typeof entry === "object" && entry !== null) {
+            if (isOwnerManager(entry)) continue;
             const mgrName = `${entry.firstName ?? ""} ${entry.lastName ?? ""}`.trim();
             candidateName = mgrName || entry.name || entry.email || "";
         } else if (typeof entry === "string" && entry.trim()) {
