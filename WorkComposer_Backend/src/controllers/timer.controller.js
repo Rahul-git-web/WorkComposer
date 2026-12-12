@@ -8,6 +8,7 @@ import { normalizeId, resolveEffectiveAuthContext } from "../security/effectiveA
 import { canMutateTimer } from "../security/policyEvaluator.js";
 import { runTransaction } from "../db/transaction.js";
 import { isDuplicateKeyError } from "../db/errors.js";
+import { getIO, emitTrackingBroadcast } from "../socket/socket.js";
 
 /**
  * GET /api/timers/active
@@ -144,6 +145,19 @@ export const startTimer = async (req, res) => {
       { populateProject: true, populateTask: true }
     );
 
+    const normalizedTimerUserId = normalizeId(populated?.user || callerUserId);
+    if (normalizedTimerUserId) {
+      getIO()?.to(`user:${normalizedTimerUserId}`).emit("timerStarted", populated);
+    }
+    emitTrackingBroadcast("tracking:started", {
+      userId: callerUserId,
+      organizationId: callerOrgId,
+      status: "running",
+      isTracking: true,
+      isBreak: false,
+      timer: populated,
+    });
+
     return res.status(200).json({
       message: "Timer started successfully",
       timer: populated,
@@ -269,6 +283,18 @@ export const stopTimer = async (req, res) => {
     if (!stopResult || !stopResult.claimed) {
       return res.status(400).json({ message: "Timer is already stopped" });
     }
+
+    if (timerOwnerId) {
+      getIO()?.to(`user:${timerOwnerId}`).emit("timerStopped", stopResult.timer);
+    }
+    emitTrackingBroadcast("tracking:stopped", {
+      userId: timerOwnerId,
+      organizationId: callerOrgId,
+      status: "stopped",
+      isTracking: false,
+      isBreak: false,
+      timer: stopResult.timer,
+    });
 
     return res.status(200).json({
       message: "Timer stopped successfully",

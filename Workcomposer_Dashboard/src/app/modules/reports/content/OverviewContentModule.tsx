@@ -334,44 +334,75 @@ export default function OverviewContentModule({
     ]);
 
     useEffect(() => {
-        const handleInvalidate = () => {
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const scheduleInvalidate = () => {
+            if (debounceTimer) {
+                clearTimeout(debounceTimer);
+            }
+            debounceTimer = setTimeout(() => {
+                fetchOverview(true);
+            }, 300);
+        };
+
+        const handleUserSync = () => {
+            scheduleInvalidate();
+            fetchAllUsers();
+        };
+
+        const handleReconnect = () => {
             fetchOverview(true);
         };
 
-        socket.on("connect", () => {
-            console.info("Frontend connected:", socket.id);
-        });
-        socket.on("timerStarted", handleInvalidate);
-        socket.on("timerStopped", handleInvalidate);
-        socket.on("tracking:started", handleInvalidate);
-        socket.on("tracking:stopped", handleInvalidate);
-        socket.on("session:updated", handleInvalidate);
+        const handleVisibility = () => {
+            if (document.visibilityState === "visible") {
+                fetchOverview(true);
+            }
+        };
+
+        socket.on("connect", handleReconnect);
+        socket.on("timerStarted", scheduleInvalidate);
+        socket.on("timerStopped", scheduleInvalidate);
+        socket.on("tracking:started", scheduleInvalidate);
+        socket.on("tracking:stopped", scheduleInvalidate);
+        socket.on("tracking:status", scheduleInvalidate);
+        socket.on("session:updated", scheduleInvalidate);
+        socket.on("profile-updated", handleUserSync);
+        socket.on("user:updated", handleUserSync);
+        socket.on("roles-updated", handleUserSync);
+        window.addEventListener("focus", scheduleInvalidate);
+        document.addEventListener("visibilitychange", handleVisibility);
 
         return () => {
-            socket.off("connect");
-            socket.off("timerStarted", handleInvalidate);
-            socket.off("timerStopped", handleInvalidate);
-            socket.off("tracking:started", handleInvalidate);
-            socket.off("tracking:stopped", handleInvalidate);
-            socket.off("session:updated", handleInvalidate);
+            if (debounceTimer) {
+                clearTimeout(debounceTimer);
+            }
+            socket.off("connect", handleReconnect);
+            socket.off("timerStarted", scheduleInvalidate);
+            socket.off("timerStopped", scheduleInvalidate);
+            socket.off("tracking:started", scheduleInvalidate);
+            socket.off("tracking:stopped", scheduleInvalidate);
+            socket.off("tracking:status", scheduleInvalidate);
+            socket.off("session:updated", scheduleInvalidate);
+            socket.off("profile-updated", handleUserSync);
+            socket.off("user:updated", handleUserSync);
+            socket.off("roles-updated", handleUserSync);
+            window.removeEventListener("focus", scheduleInvalidate);
+            document.removeEventListener("visibilitychange", handleVisibility);
         };
     }, [fetchOverview]);
 
-    const hasActiveTracking =
-        isTracking ||
-        data.some((item) => item.status?.toLowerCase().includes("running"));
-
     useEffect(() => {
-        if (!hasActiveTracking) return;
-
         const intervalId = setInterval(() => {
-            fetchOverview(true);
+            if (typeof document === "undefined" || document.visibilityState === "visible") {
+                fetchOverview(true);
+            }
         }, 60000);
 
         return () => {
             clearInterval(intervalId);
         };
-    }, [hasActiveTracking, fetchOverview]);
+    }, [fetchOverview]);
 
     return (
         <>

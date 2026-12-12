@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import API from "@/api";
+import socket from "@/socket/socket";
 import type { ReportContentProps } from "../types";
 import ScreenshotCard from "@/app/dashboard/time-tracking/screenshots/ScreenShotsCard";
 import { formatDateForApi } from "@/utils/appTimezone";
@@ -51,10 +52,12 @@ export default function ScreenshotsContent({
         timezone
     );
 
-    useEffect(() => {
-        const fetchScreenshots = async () => {
+    const fetchScreenshots = useCallback(
+        async (isBackground = false) => {
             try {
-                setLoading(true);
+                if (!isBackground) {
+                    setLoading(true);
+                }
 
                 const { data } = await API.get("/screenshots", {
                     params: {
@@ -67,12 +70,50 @@ export default function ScreenshotsContent({
             } catch (err) {
                 console.error(err);
             } finally {
-                setLoading(false);
+                if (!isBackground) {
+                    setLoading(false);
+                }
+            }
+        },
+        [startDate, endDate]
+    );
+
+    useEffect(() => {
+        fetchScreenshots(false);
+    }, [fetchScreenshots, refreshKey, timezone]);
+
+    useEffect(() => {
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+        const scheduleRefresh = () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                fetchScreenshots(true);
+            }, 500);
+        };
+
+        const handleVisibility = () => {
+            if (document.visibilityState === "visible") {
+                scheduleRefresh();
             }
         };
 
-        fetchScreenshots();
-    }, [startDate, endDate, refreshKey, timezone]);
+        socket.on("session:updated", scheduleRefresh);
+        socket.on("tracking:started", scheduleRefresh);
+        socket.on("tracking:stopped", scheduleRefresh);
+        socket.on("connect", scheduleRefresh);
+        window.addEventListener("focus", scheduleRefresh);
+        document.addEventListener("visibilitychange", handleVisibility);
+
+        return () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            socket.off("session:updated", scheduleRefresh);
+            socket.off("tracking:started", scheduleRefresh);
+            socket.off("tracking:stopped", scheduleRefresh);
+            socket.off("connect", scheduleRefresh);
+            window.removeEventListener("focus", scheduleRefresh);
+            document.removeEventListener("visibilitychange", handleVisibility);
+        };
+    }, [fetchScreenshots]);
 
     return (
         <>

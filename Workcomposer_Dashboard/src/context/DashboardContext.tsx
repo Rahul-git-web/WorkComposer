@@ -18,6 +18,10 @@ type DashboardUser = {
     avatar: string;
     role: string;
     reportTimezone: string;
+    breakStartTime?: string | Date | null;
+    isTracking?: boolean;
+    isOnBreak?: boolean;
+    trackingStatus?: string;
     manager?: {
         _id?: string;
         id?: string;
@@ -46,17 +50,53 @@ type DashboardContextType = {
     loading?: boolean;
 };
 
-export const subscribeDashboardUpdates = (refreshUser: () => Promise<void>) => {
-    const handleSync = () => {
-        refreshUser();
+export const subscribeDashboardUpdates = (
+    refreshUser: () => Promise<void>,
+    currentUserId?: string | null
+) => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+        if (timer) {
+            clearTimeout(timer);
+        }
+        timer = setTimeout(() => {
+            refreshUser();
+        }, 250);
     };
 
-    socket.on("organization-updated", handleSync);
-    socket.on("roles-updated", handleSync);
+    const handleGlobalSync = () => {
+        scheduleRefresh();
+    };
+
+    const handleScopedUserSync = (payload?: any) => {
+        const targetId = payload?.userId ? String(payload.userId) : "";
+        if (currentUserId && targetId && targetId !== String(currentUserId)) {
+            return;
+        }
+        scheduleRefresh();
+    };
+
+    socket.on("organization-updated", handleGlobalSync);
+    socket.on("roles-updated", handleGlobalSync);
+    socket.on("profile-updated", handleScopedUserSync);
+    socket.on("user:updated", handleScopedUserSync);
+    socket.on("tracking:started", handleScopedUserSync);
+    socket.on("tracking:stopped", handleScopedUserSync);
+    socket.on("tracking:status", handleScopedUserSync);
+    socket.on("session:updated", handleScopedUserSync);
 
     return () => {
-        socket.off("organization-updated", handleSync);
-        socket.off("roles-updated", handleSync);
+        if (timer) {
+            clearTimeout(timer);
+        }
+        socket.off("organization-updated", handleGlobalSync);
+        socket.off("roles-updated", handleGlobalSync);
+        socket.off("profile-updated", handleScopedUserSync);
+        socket.off("user:updated", handleScopedUserSync);
+        socket.off("tracking:started", handleScopedUserSync);
+        socket.off("tracking:stopped", handleScopedUserSync);
+        socket.off("tracking:status", handleScopedUserSync);
+        socket.off("session:updated", handleScopedUserSync);
     };
 };
 

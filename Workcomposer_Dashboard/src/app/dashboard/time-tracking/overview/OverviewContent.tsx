@@ -35,6 +35,8 @@ type DataItem = {
   workTime: string;
   breakTime: string;
   status: string;
+  isOnBreak?: boolean;
+  trackingStatus?: string;
   lastSync: string;
   lastSyncAt?: string | null;
   isOnline?: boolean;
@@ -221,6 +223,7 @@ export default function OverviewContent({
   const portalMenuRef = useRef<HTMLDivElement | null>(null);
   const timerContext = useOptionalTimer();
   const isTracking = timerContext?.isTracking ?? false;
+  const isOnBreak = timerContext?.isOnBreak ?? false;
   const displayedWorkSeconds = timerContext?.displayedWorkSeconds;
   const { user } = useDashboard();
   const { timezone, setReportRange } = useTimeTracking();
@@ -786,8 +789,23 @@ export default function OverviewContent({
                 const isItemTracking = isCurrentUser
                   ? isTracking
                   : Boolean(item.status?.includes("running"));
-                const isItemOnline = Boolean(item.isOnline || isItemTracking);
-                const rowTrackingStatus = isItemTracking ? "Tracking running" : "Tracking stopped";
+                const isItemBreak =
+                  !isItemTracking &&
+                  (isCurrentUser
+                    ? isOnBreak ||
+                      Boolean(item.isOnBreak) ||
+                      item.trackingStatus === "On Break"
+                    : Boolean(
+                        item.isOnBreak ||
+                          item.trackingStatus === "On Break" ||
+                          item.status === "On Break"
+                      ));
+                const isItemOnline = Boolean(item.isOnline || isItemTracking || isItemBreak);
+                const rowTrackingStatus = isItemTracking
+                  ? "Working"
+                  : isItemBreak
+                    ? "On Break"
+                    : "Not tracking";
 
                 const displayWorkTime = (() => {
                   if (isCurrentUser && isSingleDayToday && isTracking && displayedWorkSeconds !== undefined) {
@@ -906,14 +924,20 @@ export default function OverviewContent({
                         <span
                           className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${isItemTracking
                             ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
-                            : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border-gray-200 dark:border-slate-700"
+                            : isItemBreak
+                              ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                              : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border-gray-200 dark:border-slate-700"
                             }`}
                         >
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${isItemTracking ? "bg-emerald-500 animate-ping" : "bg-gray-400 dark:bg-slate-500"
+                            className={`w-1.5 h-1.5 rounded-full ${isItemTracking
+                              ? "bg-emerald-500 animate-ping"
+                              : isItemBreak
+                                ? "bg-amber-500"
+                                : "bg-gray-400 dark:bg-slate-500"
                               }`}
                           />
-                          {isItemTracking ? "Tracking" : "Not tracking"}
+                          {isItemTracking ? "Working" : isItemBreak ? "On Break" : "Not tracking"}
                         </span>
                       </div>
 
@@ -1112,8 +1136,8 @@ export default function OverviewContent({
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-gray-100 dark:border-[#22324D]/60 text-xs">
                         <div>
                           <span className="text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase">Status: </span>
-                          <span className={`font-semibold ${isItemTracking ? "text-emerald-600" : "text-gray-500"}`}>
-                            {isItemTracking ? "Tracking" : "Not tracking"}
+                          <span className={`font-semibold ${isItemTracking ? "text-emerald-600" : isItemBreak ? "text-amber-600 dark:text-amber-400" : "text-gray-500"}`}>
+                            {isItemTracking ? "Working" : isItemBreak ? "On Break" : "Not tracking"}
                           </span>
                         </div>
                         <div>

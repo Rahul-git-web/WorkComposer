@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TimerProvider } from "@/context/TimerContext";
 import API from "@/api";
 import DashNavbar from "./dashnavbar";
@@ -10,7 +10,7 @@ import DashboardContext, { subscribeDashboardUpdates } from "@/context/Dashboard
 import { ProjectProvider } from "@/context/ProjectContext";
 import { useRouter, usePathname } from "next/navigation";
 import Inbox from "@/app/components/Inbox";
-import socket from "@/socket/socket";
+import socket, { joinOrganizationRoom } from "@/socket/socket";
 import OfflineBanner from "@/components/common/OfflineBanner";
 import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
@@ -37,9 +37,58 @@ export default function DashboardLayout({ children }) {
     return () => window.removeEventListener("openManualTime", open);
   }, []);
 
+  const lastSyncRef = useRef(0);
+  const currentUserId = user?._id || user?.id || null;
+
+  const refreshUser = useCallback(async () => {
+    try {
+      setLoadError(null);
+      const res = await API.get("/auth/me");
+      setUser(res.data);
+
+      const organizationId =
+        res.data.organization?._id || res.data.organization;
+
+      if (organizationId) {
+        joinOrganizationRoom(organizationId);
+      }
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        router.replace("/authenticate/login");
+        return;
+      }
+      setLoadError(err?.message || "Connection error");
+    }
+  }, [router]);
+
   useEffect(() => {
-    return subscribeDashboardUpdates(refreshUser);
-  }, []);
+    return subscribeDashboardUpdates(refreshUser, currentUserId);
+  }, [refreshUser, currentUserId]);
+
+  useEffect(() => {
+    const handleResync = () => {
+      const now = Date.now();
+      if (now - lastSyncRef.current < 1500) return;
+      lastSyncRef.current = now;
+      refreshUser();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        handleResync();
+      }
+    };
+
+    socket.on("connect", handleResync);
+    window.addEventListener("focus", handleResync);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      socket.off("connect", handleResync);
+      window.removeEventListener("focus", handleResync);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [refreshUser]);
 
   useEffect(() => {
     const toggleInbox = () => {
@@ -53,27 +102,6 @@ export default function DashboardLayout({ children }) {
     };
   }, []);
 
-  const refreshUser = async () => {
-    try {
-      setLoadError(null);
-      const res = await API.get("/auth/me");
-      setUser(res.data);
-
-      const organizationId =
-        res.data.organization?._id || res.data.organization;
-
-      if (organizationId) {
-        socket.emit("joinOrganization", organizationId);
-      }
-    } catch (err) {
-      if (err?.response?.status === 401) {
-        router.replace("/authenticate/login");
-        return;
-      }
-      setLoadError(err?.message || "Connection error");
-    }
-  };
-
   useEffect(() => {
     let mounted = true;
     API.get("/auth/me")
@@ -86,7 +114,7 @@ export default function DashboardLayout({ children }) {
           res.data.organization?._id || res.data.organization;
 
         if (organizationId) {
-          socket.emit("joinOrganization", organizationId);
+          joinOrganizationRoom(organizationId);
         }
       })
       .catch((err) => {

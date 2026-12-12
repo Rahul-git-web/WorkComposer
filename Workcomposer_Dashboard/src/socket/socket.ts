@@ -190,12 +190,25 @@ export const initializeSocket = async () => {
     await reconnectSocketWithToken();
 };
 
+let activeOrganizationId: string | null = null;
+
+export const joinOrganizationRoom = (organizationId?: string | null) => {
+    const normalized = organizationId ? String(organizationId) : null;
+    activeOrganizationId = normalized;
+    if (normalized && socket.connected) {
+        socket.emit("joinOrganization", normalized);
+    }
+};
+
 /*
  * Socket connected
  */
 socket.on("connect", () => {
     lastConnectErrorKey = "";
     lastConnectErrorLogAt = 0;
+    if (activeOrganizationId) {
+        socket.emit("joinOrganization", activeOrganizationId);
+    }
     console.info(
         "FRONTEND SOCKET CONNECTED:",
         socket.id

@@ -254,18 +254,42 @@ export default function TeamHomeDashboard({
       }, 1500); // 1.5s debounce window
     };
 
+    const handleReconnect = () => {
+      fetchTeamData(true);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchTeamData(true);
+      }
+    };
+
+    socket.on("connect", handleReconnect);
     socket.on("timerStarted", debouncedInvalidate);
     socket.on("timerStopped", debouncedInvalidate);
     socket.on("tracking:started", debouncedInvalidate);
     socket.on("tracking:stopped", debouncedInvalidate);
+    socket.on("tracking:status", debouncedInvalidate);
     socket.on("session:updated", debouncedInvalidate);
+    socket.on("profile-updated", debouncedInvalidate);
+    socket.on("user:updated", debouncedInvalidate);
+    socket.on("roles-updated", debouncedInvalidate);
+    window.addEventListener("focus", handleReconnect);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
+      socket.off("connect", handleReconnect);
       socket.off("timerStarted", debouncedInvalidate);
       socket.off("timerStopped", debouncedInvalidate);
       socket.off("tracking:started", debouncedInvalidate);
       socket.off("tracking:stopped", debouncedInvalidate);
+      socket.off("tracking:status", debouncedInvalidate);
       socket.off("session:updated", debouncedInvalidate);
+      socket.off("profile-updated", debouncedInvalidate);
+      socket.off("user:updated", debouncedInvalidate);
+      socket.off("roles-updated", debouncedInvalidate);
+      window.removeEventListener("focus", handleReconnect);
+      document.removeEventListener("visibilitychange", handleVisibility);
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -385,19 +409,17 @@ export default function TeamHomeDashboard({
     };
   }, [overviewData, attendanceData]);
 
-  const hasActiveTracking = useMemo(() => {
-    return metrics.activeCount > 0;
-  }, [metrics.activeCount]);
-
   useEffect(() => {
-    if (!hasActiveTracking || !isAuthorized) return;
+    if (!isAuthorized) return;
 
     const intervalId = setInterval(() => {
-      fetchTeamData(true);
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchTeamData(true);
+      }
     }, 60000); // 60s interval
 
     return () => clearInterval(intervalId);
-  }, [hasActiveTracking, isAuthorized, fetchTeamData]);
+  }, [isAuthorized, fetchTeamData]);
 
   // 7. Attendance Overview Calculations (Deduplicated per unique user)
   const uniqueAttendanceUsers = useMemo(() => {

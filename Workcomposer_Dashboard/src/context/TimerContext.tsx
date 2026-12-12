@@ -66,6 +66,20 @@ type TimerContextType = {
 
 const TimerContext = createContext<TimerContextType | null>(null);
 
+const extractEventUserId = (payload: any): string => {
+  if (!payload || typeof payload !== "object") return "";
+  const candidate =
+    payload.userId ??
+    (typeof payload.user === "string"
+      ? payload.user
+      : payload.user?._id || payload.user?.id) ??
+    payload.timer?.userId ??
+    (typeof payload.timer?.user === "string"
+      ? payload.timer.user
+      : payload.timer?.user?._id || payload.timer?.user?.id);
+  return candidate ? String(candidate) : "";
+};
+
 /* PROVIDER */
 type Props = {
   children: ReactNode;
@@ -118,6 +132,18 @@ export const TimerProvider = ({ children }: Props) => {
 
   const { user, refreshUser } = useDashboard();
   const currentUserId = user?._id || user?.id;
+  const currentUserIdStr = currentUserId ? String(currentUserId) : "";
+  const userRef = useRef(user);
+  const refreshUserRef = useRef(refreshUser);
+  const lastResyncAtRef = useRef(0);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    refreshUserRef.current = refreshUser;
+  }, [refreshUser]);
 
   const {
     settings: effectiveSettings,
@@ -436,7 +462,11 @@ export const TimerProvider = ({ children }: Props) => {
 
     const onAutoStop = window.electronAPI?.onAutoStopTracking as
       | ((
-          callback: (data?: { reason?: string; appName?: string }) => void
+          callback: (data?: {
+            reason?: string;
+            appName?: string;
+            isBreak?: boolean;
+          }) => void
         ) => (() => void) | void)
       | undefined;
 
@@ -452,8 +482,9 @@ export const TimerProvider = ({ children }: Props) => {
       }
 
       stop({
-        isBreak: false,
-        forceOfflineStop: payload?.reason === "offline",
+        isBreak: Boolean(payload?.isBreak),
+        forceOfflineStop:
+          payload?.reason === "offline" || payload?.reason === "blacklisted",
       });
     });
 
@@ -528,60 +559,137 @@ export const TimerProvider = ({ children }: Props) => {
   ]);
 
 
+  const userStatusFields = user as {
+    breakStartTime?: string | Date | null;
+    isOnBreak?: boolean;
+    isTracking?: boolean;
+  } | null;
+  const userBreakStartTime = userStatusFields?.breakStartTime ?? null;
+  const userIsOnBreak = userStatusFields?.isOnBreak;
+  const userIsTracking = userStatusFields?.isTracking;
+
   useEffect(() => {
-    if (!user?._id) return;
+    if (!currentUserIdStr || isTracking) return;
 
-    const getActiveTimer = async () => {
+    const breakTs = userBreakStartTime
+      ? new Date(userBreakStartTime).getTime()
+      : 0;
+    const hasBreakTimestamp = Boolean(breakTs > 0 && !Number.isNaN(breakTs));
+    const shouldBeOnBreak = Boolean(
+      userIsOnBreak ?? (hasBreakTimestamp && userIsTracking !== true)
+    );
+
+    if (shouldBeOnBreak && !isOnBreakRef.current) {
+      setIsOnBreak(true);
+      setBreakStartedAt(hasBreakTimestamp ? breakTs : Date.now());
+      setBreakDuration(0);
+    } else if (!shouldBeOnBreak && userIsOnBreak === false && isOnBreakRef.current) {
+      setIsOnBreak(false);
+      setBreakStartedAt(0);
+      setBreakDuration(0);
+    }
+  }, [currentUserIdStr, isTracking, userBreakStartTime, userIsOnBreak, userIsTracking]);
+
+  useEffect(() => {
+    if (!currentUserIdStr) return;
+
+    let active = true;
+
+    const hydrateBreakFromUser = () => {
+      const latestUser = userRef.current as {
+        breakStartTime?: string | Date | null;
+        isOnBreak?: boolean;
+      } | null;
+      const breakTs = latestUser?.breakStartTime
+        ? new Date(latestUser.breakStartTime).getTime()
+        : 0;
+      const hasBreakTimestamp = Boolean(breakTs > 0 && !Number.isNaN(breakTs));
+      const onBreakNow = Boolean(
+        latestUser?.isOnBreak ?? hasBreakTimestamp
+      );
+
+      setIsOnBreak(onBreakNow);
+      setBreakStartedAt((prev) =>
+        onBreakNow ? (hasBreakTimestamp ? breakTs : prev || Date.now()) : 0
+      );
+      if (!onBreakNow) {
+        setBreakDuration(0);
+      }
+    };
+
+    const resyncTrackingState = async (force = false) => {
+      const nowMs = Date.now();
+      if (!force && nowMs - lastResyncAtRef.current < 1500) {
+        return;
+      }
+      lastResyncAtRef.current = nowMs;
+
       try {
-        const res = await API.get(
-          `/timers/active/${user._id}`,
-        );
+        const [timerRes, attendanceRes] = await Promise.all([
+          API.get(`/timers/active/${currentUserIdStr}`),
+          API.get(`/attendance/summary/${currentUserIdStr}`).catch(() => null),
+        ]);
+        if (!active) return;
 
-        if (res.data) {
-          setTimer(res.data);
+        if (attendanceRes?.data) {
+          setFinishedToday(
+            Boolean(attendanceRes.data?.isFinished ?? attendanceRes.data?.finishTime)
+          );
+          setAttendanceChecked(true);
+        }
+
+        if (timerRes.data && timerRes.data.status !== "stopped") {
+          setTimer(timerRes.data);
           setIsTracking(true);
+          setIsOnBreak(false);
+          setBreakStartedAt(0);
+          setBreakDuration(0);
 
-          const start = new Date(
-            res.data.startTime
-          ).getTime();
-
-          const now = Date.now();
-
+          const startMs = new Date(timerRes.data.startTime).getTime();
           setDuration(
-            Math.floor((now - start) / 1000)
+            Number.isNaN(startMs) ? 0 : Math.max(0, Math.floor((Date.now() - startMs) / 1000))
           );
         } else {
           setTimer(null);
           setIsTracking(false);
           setDuration(0);
+          hydrateBreakFromUser();
         }
 
-        await refreshTodayWork();
-        await refreshStats();
+        await Promise.all([
+          refreshTodayWork(),
+          refreshStats(),
+          refreshUserRef.current?.(),
+        ]);
       } catch (err) {
         console.error(err);
       }
     };
 
-    getActiveTimer();
+    resyncTrackingState(true);
 
-    window.electronAPI?.onIdleWarning(() => {
+    const removeIdleWarning = (
+      window.electronAPI?.onIdleWarning as
+        | ((cb: () => void) => (() => void) | void)
+        | undefined
+    )?.(() => {
       setIdleCountdown(20);
       setShowIdleModal(true);
     });
 
-    window.electronAPI?.onIdleResumed(() => {
-
+    const removeIdleResumed = (
+      window.electronAPI?.onIdleResumed as
+        | ((cb: () => void) => (() => void) | void)
+        | undefined
+    )?.(() => {
       setShowIdleModal(false);
       setIdleCountdown(20);
     });
 
-
-    socket.off("timerStarted");
-    socket.off("timerStopped");
-    socket.off("tracking:started");
-    socket.off("tracking:stopped");
-    socket.off("timerError");
+    const isForCurrentUser = (payload: any) => {
+      const targetUserId = extractEventUserId(payload);
+      return !targetUserId || targetUserId === currentUserIdStr;
+    };
 
     const handleTimerError = (err: any) => {
       const message =
@@ -590,15 +698,21 @@ export const TimerProvider = ({ children }: Props) => {
     };
 
     const handleTimerStarted = (data: any) => {
+      if (!isForCurrentUser(data)) return;
+
+      const timerPayload =
+        data?.timer && typeof data.timer === "object" ? data.timer : data;
       const projectId =
-        typeof data.project === "string"
-          ? data.project
-          : data.project?._id || null;
+        typeof timerPayload?.project === "string"
+          ? timerPayload.project
+          : timerPayload?.project?._id || null;
       const taskId =
-        typeof data.task === "string" ? data.task : data.task?._id || null;
+        typeof timerPayload?.task === "string"
+          ? timerPayload.task
+          : timerPayload?.task?._id || null;
       lastTaskContextRef.current = { projectId, taskId };
 
-      setTimer(data);
+      setTimer(timerPayload);
       setIsTracking(true);
       setIsOnBreak(false);
       setBreakStartedAt(0);
@@ -617,7 +731,7 @@ export const TimerProvider = ({ children }: Props) => {
         displayedBreakSeconds: snapshotBreakSecondsRef.current,
         todayWorkSeconds: snapshotWorkSecondsRef.current,
         todayBreakSeconds: snapshotBreakSecondsRef.current,
-        startTime: data.startTime,
+        startTime: timerPayload?.startTime,
         isTracking: true,
         isOnBreak: false,
         status: "working",
@@ -627,6 +741,8 @@ export const TimerProvider = ({ children }: Props) => {
     };
 
     const handleTimerStopped = (data: any) => {
+      if (!isForCurrentUser(data)) return;
+
       handlingSleep.current = false;
 
       const stoppedForBreak = Boolean(data?.isBreak);
@@ -663,6 +779,8 @@ export const TimerProvider = ({ children }: Props) => {
     };
 
     const handleSessionUpdated = (payload?: any) => {
+      if (!isForCurrentUser(payload)) return;
+
       refreshStats();
       refreshTodayWork();
       if (payload?.isFinished) {
@@ -670,9 +788,28 @@ export const TimerProvider = ({ children }: Props) => {
       }
     };
 
+    const handleTrackingStatus = (payload?: any) => {
+      if (!isForCurrentUser(payload)) return;
+      resyncTrackingState(false);
+    };
+
+    const handleProfileUpdated = (payload?: any) => {
+      if (!isForCurrentUser(payload)) return;
+      refreshUserRef.current?.();
+    };
+
     const handleSocketReconnect = () => {
-      refreshStats();
-      refreshTodayWork();
+      resyncTrackingState(true);
+    };
+
+    const handleWindowFocus = () => {
+      resyncTrackingState(false);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        resyncTrackingState(false);
+      }
     };
 
     socket.on("timerStarted", handleTimerStarted);
@@ -680,23 +817,39 @@ export const TimerProvider = ({ children }: Props) => {
 
     socket.on("tracking:started", handleTimerStarted);
     socket.on("tracking:stopped", handleTimerStopped);
+    socket.on("tracking:status", handleTrackingStatus);
     socket.on("timerError", handleTimerError);
     socket.on("session:updated", handleSessionUpdated);
+    socket.on("profile-updated", handleProfileUpdated);
+    socket.on("user:updated", handleProfileUpdated);
     socket.on("connect", handleSocketReconnect);
 
-    const cleanupDashboardSync = subscribeDashboardUpdates(refreshUser);
+    window.addEventListener("focus", handleWindowFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const cleanupDashboardSync = subscribeDashboardUpdates(() =>
+      refreshUserRef.current?.()
+    );
 
     return () => {
+      active = false;
+      removeIdleWarning?.();
+      removeIdleResumed?.();
       socket.off("timerStarted", handleTimerStarted);
       socket.off("timerStopped", handleTimerStopped);
       socket.off("tracking:started", handleTimerStarted);
       socket.off("tracking:stopped", handleTimerStopped);
+      socket.off("tracking:status", handleTrackingStatus);
       socket.off("timerError", handleTimerError);
       socket.off("session:updated", handleSessionUpdated);
+      socket.off("profile-updated", handleProfileUpdated);
+      socket.off("user:updated", handleProfileUpdated);
       socket.off("connect", handleSocketReconnect);
+      window.removeEventListener("focus", handleWindowFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       cleanupDashboardSync();
     };
-  }, [user]);
+  }, [currentUserIdStr, refreshStats, refreshTodayWork]);
 
   useEffect(() => {
     if (!isTracking) return;

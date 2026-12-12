@@ -22,7 +22,7 @@ import {
   getZonedDayRange,
   formatClockTime,
 } from "../utils/timezone.js";
-import { getIO } from "../socket/socket.js";
+import { emitSessionUpdated } from "../socket/socket.js";
 import {
   auditManualTimeRequested,
   auditManualTimeApproved,
@@ -199,6 +199,17 @@ export const createRequest = async (req, res) => {
       }
 
       await auditManualTimeRequested({ req, request: session });
+
+      try {
+        emitSessionUpdated({
+          userId: callerUserId,
+          organizationId: callerOrgId,
+          date,
+          type: "manual-time-added",
+        });
+      } catch (sockErr) {
+        console.error("SOCKET EMIT ERROR (createRequest):", sockErr);
+      }
 
       return res.status(201).json({
         message: "Manual time added successfully.",
@@ -569,20 +580,19 @@ export const approveRequest = async (req, res) => {
     }
 
     try {
-      const io = getIO();
-      if (io) {
-        const targetUserId = normalizeId(
-          request.requestedById ||
-          request.requestedBy?._id ||
-          request.requestedBy?.id ||
-          request.requestedBy ||
-          requesterId
-        );
-        io.to(`user:${targetUserId}`).emit("session:updated", {
-          userId: targetUserId,
-          type: "manual-time-approved",
-        });
-      }
+      const targetUserId = normalizeId(
+        request.requestedById ||
+        request.requestedBy?._id ||
+        request.requestedBy?.id ||
+        request.requestedBy ||
+        requesterId
+      );
+      emitSessionUpdated({
+        userId: targetUserId,
+        organizationId: callerOrgId,
+        date: request.date,
+        type: "manual-time-approved",
+      });
     } catch (sockErr) {
       console.error("SOCKET EMIT ERROR (approveRequest):", sockErr);
     }

@@ -4,6 +4,7 @@ import Last30DaysChart from "./Last30DaysChart";
 import TodayChart from "./TodayChart";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTimer } from "@/context/TimerContext";
+import { useDashboard } from "@/context/DashboardContext";
 import socket from "@/socket/socket";
 import type { EffectiveTheme } from "./ThemeSelector";
 
@@ -14,7 +15,9 @@ interface Props {
 export default function ChartSection({ effectiveTheme = "dark" }: Props) {
     const [refreshKey, setRefreshKey] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
-    const { isTracking, lastStartedAt, lastStoppedAt } = useTimer();
+    const { isTracking, isOnBreak, lastStartedAt, lastStoppedAt } = useTimer();
+    const { user } = useDashboard();
+    const currentUserId = user?._id || user?.id ? String(user?._id || user?.id) : "";
     const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const triggerRefresh = useCallback(() => {
@@ -34,32 +37,43 @@ export default function ChartSection({ effectiveTheme = "dark" }: Props) {
         }
     }, [lastStartedAt, lastStoppedAt, triggerRefresh]);
 
-    // 60-second heartbeat operates only while tracking is active
+    // 60-second heartbeat operates while tracking or on break
     useEffect(() => {
-        if (!isTracking) return;
+        if (!isTracking && !isOnBreak) return;
         const interval = setInterval(() => {
             triggerRefresh();
         }, 60000);
         return () => clearInterval(interval);
-    }, [isTracking, triggerRefresh]);
+    }, [isTracking, isOnBreak, triggerRefresh]);
 
     // Socket event invalidation and reconnect reconciliation
     useEffect(() => {
-        const handleUpdate = () => {
+        const handleUpdate = (payload?: any) => {
+            if (
+                payload?.userId &&
+                currentUserId &&
+                String(payload.userId) !== currentUserId
+            ) {
+                return;
+            }
+            triggerRefresh();
+        };
+
+        const handleReconnect = () => {
             triggerRefresh();
         };
 
         socket.on("session:updated", handleUpdate);
-        socket.on("connect", handleUpdate);
+        socket.on("connect", handleReconnect);
 
         return () => {
             socket.off("session:updated", handleUpdate);
-            socket.off("connect", handleUpdate);
+            socket.off("connect", handleReconnect);
             if (debounceTimerRef.current) {
                 clearTimeout(debounceTimerRef.current);
             }
         };
-    }, [triggerRefresh]);
+    }, [currentUserId, triggerRefresh]);
 
     const isDark = effectiveTheme === "dark";
 

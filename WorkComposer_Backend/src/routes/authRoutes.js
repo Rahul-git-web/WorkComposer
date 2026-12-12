@@ -23,8 +23,10 @@ import {
 } from "../controllers/auth.controller.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { getUserPermissions } from "../utils/getUserPermissions.js";
-import { resolveEffectiveAuthContext } from "../security/effectiveAuthContext.js";
+import { resolveEffectiveAuthContext, normalizeId } from "../security/effectiveAuthContext.js";
 import Role from "../models/role.model.js";
+import { timerRepository } from "../db/repositories/timer.repository.js";
+import { sessionRepository } from "../db/repositories/session.repository.js";
 import {
   authBurstLimiter,
   loginIpLimiter,
@@ -126,6 +128,37 @@ router.get("/me", protect, async (req, res) => {
     ) {
       userObj.avatar = `${process.env.BACKEND_URL}/${userObj.avatar}`;
     }
+
+    const meUserId = normalizeId(user._id || user.id);
+    let hasRunningTimer = false;
+    let hasOpenWorkSession = false;
+    try {
+      const [activeTimer, openSession] = await Promise.all([
+        timerRepository.findActiveTimerByUser(meUserId),
+        sessionRepository.findActiveSession(meUserId),
+      ]);
+      hasRunningTimer = Boolean(activeTimer && activeTimer.status !== "stopped");
+      hasOpenWorkSession = Boolean(
+        openSession && !openSession.endTime && openSession.type === "work",
+      );
+    } catch (statusErr) {
+      console.error("Failed to resolve live status in /auth/me:", statusErr?.message || statusErr);
+    }
+
+    const hasDeviceTracking = Boolean(
+      Array.isArray(userObj.devices) &&
+        userObj.devices.some((d) => d.isOnline === true && d.isTracking === true),
+    );
+    const isTracking = hasRunningTimer || hasOpenWorkSession || hasDeviceTracking;
+    const isOnBreak = Boolean(userObj.breakStartTime && !isTracking);
+
+    userObj.isTracking = isTracking;
+    userObj.isOnBreak = isOnBreak;
+    userObj.trackingStatus = isTracking
+      ? "Working"
+      : isOnBreak
+        ? "On Break"
+        : "Not tracking";
 
     res.json(userObj);
   } catch (err) {

@@ -5,7 +5,11 @@ import { timerRepository } from "../db/repositories/timer.repository.js";
 import { screenshotRepository } from "../db/repositories/screenshot.repository.js";
 import { activityRepository } from "../db/repositories/activity.repository.js";
 import { projectTrackingRepository } from "../db/repositories/projectTracking.repository.js";
-import { getIO } from "../socket/socket.js";
+import {
+  getIO,
+  emitTrackingBroadcast,
+  emitSessionUpdated,
+} from "../socket/socket.js";
 import Report from "../models/report.model.js";
 import { getReportUserIds } from "../utils/reportAccess.js";
 import { getAvatarUrl } from "../utils/avatar.js";
@@ -622,6 +626,26 @@ export const getAttendanceData = async (req, res) => {
           });
         }
 
+        const hasRunningTimer = Boolean(
+          activeTimer && activeTimer.status !== "stopped",
+        );
+        const hasOpenWorkSession = userAllSessions.some(
+          (s) => s.type === "work" && !s.endTime,
+        );
+        const hasDeviceTracking = Boolean(
+          user.devices?.some(
+            (device) => device.isOnline === true && device.isTracking === true,
+          ),
+        );
+        const isTracking =
+          hasRunningTimer || hasOpenWorkSession || hasDeviceTracking;
+        const isOnBreak = Boolean(user.breakStartTime && !isTracking);
+        const trackingStatus = isTracking
+          ? "Working"
+          : isOnBreak
+            ? "On Break"
+            : "Not tracking";
+
         return {
           id: userTargetId,
           _id: user._id || userTargetId,
@@ -699,7 +723,9 @@ export const getAttendanceData = async (req, res) => {
                   }
                 : null,
 
-          isTracking: user.devices?.some((device) => device.isOnline) ?? false,
+          isTracking,
+          isOnBreak,
+          trackingStatus,
 
           team: user.team || "Default team",
 
@@ -865,7 +891,7 @@ function sumMergedSessionSeconds(sessions, type, start, end, evalNow) {
  * Closes any live running timer, open break marker, or unclosed session on the server
  * when Finish Day is invoked so final day metrics include work right up to finishTime.
  */
-async function closeActiveTrackingForFinish({ user, userId, timezone, now }) {
+async function closeActiveTrackingForFinish({ user, userId, organizationId, timezone, now }) {
   let closedTracking = false;
   let io = null;
   try {
@@ -873,6 +899,11 @@ async function closeActiveTrackingForFinish({ user, userId, timezone, now }) {
   } catch {
     io = null;
   }
+
+  const resolvedOrgId = normalizeId(
+    organizationId || user?.organization?._id || user?.organizationId || user?.organization,
+  );
+  const finishDate = getDateInTimezone(now, timezone);
 
   const activeTimer = await timerRepository.findActiveTimerByUser(userId).catch(() => null);
   if (activeTimer && activeTimer.status !== "stopped") {
@@ -920,7 +951,15 @@ async function closeActiveTrackingForFinish({ user, userId, timezone, now }) {
       if (io) {
         const stoppedPayload = { ...claimedTimer, isBreak: false, status: "stopped" };
         io.to(`user:${String(userId)}`).emit("timerStopped", stoppedPayload);
-        io.to(`user:${String(userId)}`).emit("tracking:stopped", stoppedPayload);
+        emitTrackingBroadcast("tracking:stopped", {
+          userId,
+          organizationId: resolvedOrgId,
+          status: "stopped",
+          isTracking: false,
+          isBreak: false,
+          timer: claimedTimer,
+          date: sessionDate,
+        });
       }
     }
   } else if (user?.breakStartTime) {
@@ -944,7 +983,15 @@ async function closeActiveTrackingForFinish({ user, userId, timezone, now }) {
     if (io) {
       const clearedPayload = { isBreak: false, status: "stopped" };
       io.to(`user:${String(userId)}`).emit("timerStopped", clearedPayload);
-      io.to(`user:${String(userId)}`).emit("tracking:stopped", clearedPayload);
+      emitTrackingBroadcast("tracking:stopped", {
+        userId,
+        organizationId: resolvedOrgId,
+        status: "stopped",
+        isTracking: false,
+        isBreak: false,
+        timer: null,
+        date: finishDate,
+      });
     }
   }
 
@@ -958,6 +1005,12 @@ async function closeActiveTrackingForFinish({ user, userId, timezone, now }) {
       duration: openDuration,
     });
     closedTracking = true;
+    emitSessionUpdated({
+      userId,
+      organizationId: resolvedOrgId,
+      date: getDateInTimezone(openStart, timezone),
+      type: "session-finished",
+    });
   }
 
   return { closedTracking, io };
@@ -1095,9 +1148,14 @@ export const finishAttendance = async (req, res) => {
 
     const { start, end } = getZonedDayRange(today, timezone);
 
+    const callerOrgId = normalizeId(
+      user.organization?._id || user.organizationId || user.organization || req.user.organization,
+    );
+
     const { io } = await closeActiveTrackingForFinish({
       user,
       userId,
+      organizationId: callerOrgId,
       timezone,
       now,
     });
@@ -1167,11 +1225,15 @@ export const finishAttendance = async (req, res) => {
     );
 
     if (io) {
-      io.to(`user:${String(userId)}`).emit("session:updated", {
-        userId: String(userId),
+      emitSessionUpdated({
+        userId,
+        organizationId: callerOrgId,
         date: today,
-        isFinished: true,
-        finishTime: attendance?.finishTime || now,
+        type: "day-finished",
+        extra: {
+          isFinished: true,
+          finishTime: attendance?.finishTime || now,
+        },
       });
     }
 

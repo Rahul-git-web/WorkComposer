@@ -76,8 +76,8 @@ export const initSocket = (server) => {
       }
 
       const user = await userRepository.findById(userId);
-      if (!user) {
-        return next(new Error("User not found"));
+      if (!user || user.isArchived) {
+        return next(new Error(user?.isArchived ? "Account archived" : "User not found"));
       }
 
       const orgId = normalizeId(user.organizationId || user.organization);
@@ -125,6 +125,9 @@ export const initSocket = (server) => {
         return socket.emit("organizationError", "Access denied");
       }
 
+      if (socket.userId) {
+        socket.join(`user:${socket.userId}`);
+      }
       socket.join(`organization:${socket.organizationId}`);
       if (typeof ack === "function") {
         return ack({ status: "success" });
@@ -253,6 +256,7 @@ export const initSocket = (server) => {
         }
 
         // Handle break if applicable
+        let closedBreakSessionDate = null;
         const freshUser = await userRepository.findById(callerUserId);
         if (freshUser?.breakStartTime) {
           const breakStart = new Date(freshUser.breakStartTime);
@@ -272,6 +276,7 @@ export const initSocket = (server) => {
               date: sessionDate,
             });
 
+            closedBreakSessionDate = sessionDate;
             await updateSyncStatus(callerUserId);
           } else {
             console.info("Ignoring overnight break");
@@ -294,8 +299,30 @@ export const initSocket = (server) => {
           { populateProject: true, populateTask: true }
         );
 
+        const activeDate = getDateInTimezone(
+          timer?.startTime ? new Date(timer.startTime) : new Date(),
+          resolveUserTimezone(freshUser || socket.user, socket)
+        );
+
+        if (closedBreakSessionDate) {
+          emitSessionUpdated({
+            userId: callerUserId,
+            organizationId: callerOrgId,
+            date: closedBreakSessionDate,
+            type: "break-ended",
+          });
+        }
+
         socket.emit("timerStarted", timer);
-        io.to(`user:${callerUserId}`).emit("tracking:started", timer);
+        emitTrackingBroadcast("tracking:started", {
+          userId: callerUserId,
+          organizationId: callerOrgId,
+          status: "running",
+          isTracking: true,
+          isBreak: false,
+          timer,
+          date: activeDate,
+        });
         if (typeof ack === "function") ack({ success: true, timer });
       } catch (err) {
         if (isDuplicateKeyError(err)) {
@@ -483,7 +510,7 @@ export const initSocket = (server) => {
             { populateProject: true, populateTask: true }
           );
 
-          return { claimed: true, newTimer };
+          return { claimed: true, newTimer, sessionDate };
         });
 
         if (!switchResult || !switchResult.claimed) {
@@ -493,8 +520,22 @@ export const initSocket = (server) => {
           return;
         }
 
+        emitSessionUpdated({
+          userId: callerUserId,
+          organizationId: callerOrgId,
+          date: switchResult.sessionDate,
+          type: "task-switched",
+        });
         socket.emit("timerStarted", switchResult.newTimer);
-        io.to(`user:${callerUserId}`).emit("tracking:started", switchResult.newTimer);
+        emitTrackingBroadcast("tracking:started", {
+          userId: callerUserId,
+          organizationId: callerOrgId,
+          status: "running",
+          isTracking: true,
+          isBreak: false,
+          timer: switchResult.newTimer,
+          date: switchResult.sessionDate,
+        });
         if (typeof ack === "function") ack({ success: true, timer: switchResult.newTimer });
       } catch (err) {
         if (isDuplicateKeyError(err)) {
@@ -548,6 +589,7 @@ export const initSocket = (server) => {
           if (!timer) {
             if (data?.clearBreak && data?.isBreak === false) {
               const breakEnd = new Date();
+              let clearedSessionDate = null;
               const freshUser = await userRepository.findById(callerUserId);
               if (freshUser?.breakStartTime) {
                 const breakStart = new Date(freshUser.breakStartTime);
@@ -565,6 +607,7 @@ export const initSocket = (server) => {
                     date: sessionDate,
                   });
 
+                  clearedSessionDate = sessionDate;
                   await updateSyncStatus(callerUserId);
                 }
                 await userRepository.findByIdAndUpdate(callerUserId, {
@@ -573,8 +616,24 @@ export const initSocket = (server) => {
               }
 
               const clearedPayload = { isBreak: false, status: "stopped" };
+              if (clearedSessionDate) {
+                emitSessionUpdated({
+                  userId: callerUserId,
+                  organizationId: callerOrgId,
+                  date: clearedSessionDate,
+                  type: "break-ended",
+                });
+              }
               socket.emit("timerStopped", clearedPayload);
-              io.to(`user:${callerUserId}`).emit("tracking:stopped", clearedPayload);
+              emitTrackingBroadcast("tracking:stopped", {
+                userId: callerUserId,
+                organizationId: callerOrgId,
+                status: "stopped",
+                isTracking: false,
+                isBreak: false,
+                timer: null,
+                date: clearedSessionDate,
+              });
               if (typeof ack === "function") ack({ success: true, timer: null, isBreak: false });
               return;
             }
@@ -681,7 +740,7 @@ export const initSocket = (server) => {
             breakStartTime: isBreakStop ? endTime : null,
           });
 
-          return { claimed: true, timer: claimedTimer, isBreak: isBreakStop };
+          return { claimed: true, timer: claimedTimer, isBreak: isBreakStop, sessionDate };
         });
 
         if (!stopResult || !stopResult.claimed) {
@@ -700,7 +759,21 @@ export const initSocket = (server) => {
           isBreak: Boolean(stopResult.isBreak),
         };
         socket.emit("timerStopped", resultTimer);
-        io.to(`user:${callerUserId}`).emit("tracking:stopped", resultTimer);
+        emitTrackingBroadcast("tracking:stopped", {
+          userId: callerUserId,
+          organizationId: callerOrgId,
+          status: stopResult.isBreak ? "break" : "stopped",
+          isTracking: false,
+          isBreak: Boolean(stopResult.isBreak),
+          timer: stopResult.timer,
+          date: stopResult.sessionDate,
+        });
+        emitSessionUpdated({
+          userId: callerUserId,
+          organizationId: callerOrgId,
+          date: stopResult.sessionDate,
+          type: stopResult.isBreak ? "break-started" : "work-stopped",
+        });
         if (typeof ack === "function") ack({ success: true, timer: resultTimer, isBreak: Boolean(stopResult.isBreak) });
       } catch (err) {
         console.error("SOCKET stopTimer ERROR:", err.message);
@@ -723,6 +796,101 @@ export const initSocket = (server) => {
 };
 
 export const getIO = () => io;
+
+export const buildRoomTargets = ({ userId = null, organizationId = null } = {}) => {
+  const rooms = [];
+  const uid = normalizeId(userId);
+  const oid = normalizeId(organizationId);
+  if (uid) rooms.push(`user:${uid}`);
+  if (oid) rooms.push(`organization:${oid}`);
+  return rooms;
+};
+
+export const emitTrackingBroadcast = (
+  eventName,
+  {
+    userId = null,
+    organizationId = null,
+    status = null,
+    isTracking = false,
+    isBreak = false,
+    timer = null,
+    date = null,
+    extra = {},
+  } = {}
+) => {
+  if (!io || !eventName) return;
+  const uid = normalizeId(userId);
+  const oid = normalizeId(organizationId);
+  const rooms = buildRoomTargets({ userId: uid, organizationId: oid });
+  if (rooms.length === 0) return;
+
+  const timerObj =
+    timer && typeof timer === "object"
+      ? typeof timer.toObject === "function"
+        ? timer.toObject()
+        : timer
+      : null;
+
+  const payload = {
+    ...(timerObj || {}),
+    userId: uid || null,
+    organizationId: oid || null,
+    status: status || (isTracking ? "running" : isBreak ? "break" : "stopped"),
+    isTracking: Boolean(isTracking),
+    isBreak: Boolean(isBreak),
+    timer: timerObj,
+    date: date || null,
+    ...extra,
+  };
+
+  io.to(rooms).emit(eventName, payload);
+};
+
+export const emitSessionUpdated = ({
+  userId = null,
+  organizationId = null,
+  date = null,
+  type = null,
+  extra = {},
+} = {}) => {
+  if (!io) return;
+  const uid = normalizeId(userId);
+  const oid = normalizeId(organizationId);
+  const rooms = buildRoomTargets({ userId: uid, organizationId: oid });
+  if (rooms.length === 0) return;
+
+  io.to(rooms).emit("session:updated", {
+    userId: uid || null,
+    organizationId: oid || null,
+    ...(date ? { date } : {}),
+    ...(type ? { type } : {}),
+    ...extra,
+  });
+};
+
+export const emitUserProfileUpdated = ({
+  userId = null,
+  organizationId = null,
+  reason = "profile-updated",
+  user = null,
+} = {}) => {
+  if (!io) return;
+  const uid = normalizeId(userId);
+  const oid = normalizeId(organizationId);
+  const rooms = buildRoomTargets({ userId: uid, organizationId: oid });
+  if (rooms.length === 0) return;
+
+  const payload = {
+    userId: uid || null,
+    organizationId: oid || null,
+    reason,
+    ...(user ? { user } : {}),
+  };
+
+  io.to(rooms).emit("profile-updated", payload);
+  io.to(rooms).emit("user:updated", payload);
+};
 
 export const closeSocket = async () => {
   if (io) {

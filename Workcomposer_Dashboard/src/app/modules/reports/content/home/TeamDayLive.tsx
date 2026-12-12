@@ -319,8 +319,8 @@ export default function TeamDayLive({
       }
     });
 
-    // Build clean EmployeeTimelineData objects
-    const employees: EmployeeTimelineData[] = [];
+    // Build clean EmployeeTimelineData objects with break flag
+    const employees: Array<EmployeeTimelineData & { isOnBreak?: boolean }> = [];
 
     empMap.forEach((raw, id) => {
       const uUsage = usageMap.get(id);
@@ -345,9 +345,10 @@ export default function TeamDayLive({
       teamsSet.add(teamName);
 
       const isTracking = Boolean(raw.isTracking || uOverview?.status?.toLowerCase().includes("running"));
+      const isOnBreak = !isTracking && Boolean(raw.isOnBreak || uOverview?.isOnBreak || raw.trackingStatus === "On Break");
       const workSecs = Number(raw.workSeconds) || 0;
       const breakSecs = Number(raw.breakSeconds) || 0;
-      const hasStarted = workSecs > 0 || breakSecs > 0 || isTracking;
+      const hasStarted = workSecs > 0 || breakSecs > 0 || isTracking || isOnBreak;
 
       // Determine top application / domain or status string
       let statusText = "off";
@@ -356,6 +357,8 @@ export default function TeamDayLive({
       } else if (isTracking) {
         const topApp = uUsage?.apps?.[0]?.name || uProd?.productiveApps?.[0]?.name;
         statusText = topApp ? String(topApp) : "Active";
+      } else if (isOnBreak) {
+        statusText = "On Break";
       } else {
         statusText = "off";
       }
@@ -490,6 +493,7 @@ export default function TeamDayLive({
         avatar: raw.avatar || uOverview?.avatar,
         team: teamName,
         isTracking,
+        isOnBreak,
         statusText,
         workSeconds: workSecs,
         breakSeconds: breakSecs,
@@ -1126,9 +1130,11 @@ export default function TeamDayLive({
                           className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white dark:border-slate-900 ${
                             emp.isTracking
                               ? "bg-emerald-500"
-                              : emp.hasStarted
-                              ? "bg-gray-400"
-                              : "bg-gray-300"
+                              : emp.isOnBreak
+                                ? "bg-amber-500"
+                                : emp.hasStarted
+                                  ? "bg-gray-400"
+                                  : "bg-gray-300"
                           }`}
                         />
                       </div>
@@ -1138,7 +1144,13 @@ export default function TeamDayLive({
                         <div className="text-xs font-semibold text-gray-900 dark:text-white truncate">
                           {emp.name}
                         </div>
-                        <div className="text-[10px] text-gray-400 dark:text-slate-500 truncate flex items-center gap-1">
+                        <div
+                          className={`text-[10px] truncate flex items-center gap-1 ${
+                            emp.isOnBreak
+                              ? "text-amber-600 dark:text-amber-400 font-medium"
+                              : "text-gray-400 dark:text-slate-500"
+                          }`}
+                        >
                           <span>{emp.statusText}</span>
                         </div>
                       </div>

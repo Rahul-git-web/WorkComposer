@@ -13,6 +13,8 @@ import { GoSignOut } from "react-icons/go";
 import { useState, useRef, useEffect } from "react";
 import API from "@/api";
 import { useDesktop } from "@/context/DesktopContext";
+import { useDashboard } from "@/context/DashboardContext";
+import { useOptionalTimer } from "@/context/TimerContext";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { disconnectSocket } from "@/socket/socket";
@@ -65,8 +67,36 @@ export default function Sidebar({
 
   const [showProfile, setShowProfile] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
-  const [user, setUser] = useState<any>(null);
+  const { user } = useDashboard();
+  const timerCtx = useOptionalTimer();
+  const isTracking = Boolean(timerCtx?.isTracking);
+  const isOnBreak = Boolean(timerCtx?.isOnBreak);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const liveStatusLabel = isTracking
+    ? "Working"
+    : isOnBreak
+      ? "On Break"
+      : "Not tracking";
+  const liveDotClass = isTracking
+    ? "bg-emerald-500"
+    : isOnBreak
+      ? "bg-amber-500"
+      : "bg-slate-400";
+  const liveStatusBadgeClass = isTracking
+    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
+    : isOnBreak
+      ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
+      : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30";
+
+  const avatarUrl =
+    typeof user?.avatar === "string" &&
+    user.avatar.trim() &&
+    failedAvatarUrl !== user.avatar
+      ? user.avatar
+      : "";
+  const userInitials = `${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase();
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -81,20 +111,6 @@ export default function Sidebar({
       document.removeEventListener("mousedown", handleClickOutside);
     }
   }, [])
-
-  const fetchUser = async () => {
-    try {
-      const { data } = await API.get("/auth/me");
-
-      setUser(data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  useEffect(() => {
-    fetchUser();
-  }, []);
 
   const canManageUsersTeams =
     user?.permissions?.includes("manage_users");
@@ -261,23 +277,28 @@ export default function Sidebar({
             <button
               onClick={() => setShowProfile(!showProfile)}
               type="button"
-              title="Profile"
-              aria-label="Profile"
-              className="w-10 h-10 rounded-full overflow-hidden bg-[#17253D] border border-[#22324D]"
+              title={`Profile (${liveStatusLabel})`}
+              aria-label={`Profile (${liveStatusLabel})`}
+              className="relative w-10 h-10 rounded-full bg-[#17253D] border border-[#22324D] cursor-pointer"
             >
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt="Profile"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-blue-600 text-white text-sm font-bold">
-                  {user
-                    ? `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}`
-                    : <UserCircle size={22} />}
-                </div>
-              )}
+              <div className="w-full h-full rounded-full overflow-hidden">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt="Profile"
+                    onError={() => setFailedAvatarUrl(avatarUrl || null)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-blue-600 text-white text-sm font-bold">
+                    {userInitials || <UserCircle size={22} />}
+                  </div>
+                )}
+              </div>
+              <span
+                title={liveStatusLabel}
+                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#0E172A] ${liveDotClass}`}
+              />
             </button>
 
             {showProfile && (
@@ -295,42 +316,50 @@ export default function Sidebar({
 
                   <div className="flex items-center gap-3 mt-4">
 
-                    <div className="relative">
+                    <div className="relative shrink-0">
                       <div className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-700">
-                        {user?.avatar ? (
+                        {avatarUrl ? (
                           <img
-                            src={user.avatar}
+                            src={avatarUrl}
                             alt="Profile"
+                            onError={() => setFailedAvatarUrl(avatarUrl || null)}
                             className="w-full h-full object-cover"
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center bg-blue-600 text-white font-bold text-lg">
-                            {user?.firstName?.[0]}
-                            {user?.lastName?.[0]}
+                            {userInitials || <UserCircle size={24} />}
                           </div>
                         )}
                       </div>
 
-                      <span className="absolute bottom-1 right-1 w-3 h-3 rounded-full bg-green-500 border-2 border-white dark:border-gray-800" />
+                      <span
+                        title={liveStatusLabel}
+                        className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-gray-800 ${liveDotClass}`}
+                      />
                     </div>
 
-                    <div>
-                      <h4 className="text-gray-900 dark:text-white text-[17px] font-bold">
+                    <div className="min-w-0">
+                      <h4 className="text-gray-900 dark:text-white text-[17px] font-bold truncate">
                         {user
                           ? `${user.firstName} ${user.lastName}`
                           : "Loading..."}
                       </h4>
 
-                      <p className="text-gray-500 dark:text-gray-400 text-sm font-semibold">
+                      <p className="text-gray-500 dark:text-gray-400 text-sm font-semibold truncate">
                         {user?.email}
                       </p>
 
-                      <div className="flex items-center gap-1 mt-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-green-600" />
-
-                        <span className="text-green-600 dark:text-green-400 text-xs font-normal">
-                          {user?.role}
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${liveStatusBadgeClass}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${liveDotClass}`} />
+                          {liveStatusLabel}
                         </span>
+
+                        {user?.role && (
+                          <span className="text-gray-500 dark:text-gray-400 text-xs font-medium capitalize">
+                            {user.role}
+                          </span>
+                        )}
                       </div>
                     </div>
 

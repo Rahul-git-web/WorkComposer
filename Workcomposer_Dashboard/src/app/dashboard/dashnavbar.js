@@ -11,7 +11,7 @@ import { HiBars3, HiOutlineInboxStack, HiOutlineEnvelopeOpen } from "react-icons
 import ReportsModal from "./time-tracking/attendance/reports/ReportsModal";
 import toast from "react-hot-toast";
 import NotificationBell from "@/components/notifications/NotificationBell";
-import { disconnectSocket } from "@/socket/socket";
+import socket, { disconnectSocket } from "@/socket/socket";
 
 import { useDashboard } from "@/context/DashboardContext";
 
@@ -130,13 +130,29 @@ const DashNavbar = ({ sidebarOpen = false, onOpenSidebar }) => {
 
     load();
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        load();
+      }
+    };
+
     const interval = setInterval(load, 10000);
     window.addEventListener("refreshInboxCount", load);
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", handleVisibility);
+    socket.on("session:updated", load);
+    socket.on("notification:new", load);
+    socket.on("connect", load);
 
     return () => {
       mounted = false;
       clearInterval(interval);
       window.removeEventListener("refreshInboxCount", load);
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      socket.off("session:updated", load);
+      socket.off("notification:new", load);
+      socket.off("connect", load);
     };
   }, []);
 

@@ -5,7 +5,12 @@ import Invite from "../models/invite.model.js";
 import EmailChange from "../models/emailChange.model.js";
 import Organization from "../models/organization.model.js";
 import TimeTrackingSettings from "../models/timeTrackingSettings.model.js";
-import { getIO } from "../socket/socket.js";
+import {
+  getIO,
+  buildRoomTargets,
+  emitSessionUpdated,
+  emitUserProfileUpdated,
+} from "../socket/socket.js";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { Parser } from "json2csv";
@@ -867,6 +872,17 @@ export const updateUserRole = async (req, res) => {
       newRole: user.role,
     });
 
+    emitUserProfileUpdated({
+      userId: normalizeId(user._id || user.id),
+      organizationId: callerOrgId,
+      reason: "role-updated",
+      user: {
+        _id: normalizeId(user._id || user.id),
+        role: user.role,
+        roleRef: user.roleRef || null,
+      },
+    });
+
     return res.json({
       message: "Role updated successfully",
       user,
@@ -1191,6 +1207,7 @@ export const getUserProfile = async (req, res) => {
     }
 
     userObj.isTracking = isTracking;
+    userObj.isOnBreak = Boolean(userObj.breakStartTime && !isTracking);
     userObj.trackingStatus = isTracking ? "Tracking" : "Not tracking";
 
     // Resolve latest device sync timestamp (Last Sync - distinct from work session time)
@@ -1748,6 +1765,13 @@ export const updateUser = async (req, res) => {
       success: true,
       user: sanitizedUser,
     });
+
+    emitUserProfileUpdated({
+      userId: normalizeId(user._id || user.id),
+      organizationId: callerOrgId,
+      reason: "profile-updated",
+      user: sanitizedUser,
+    });
   } catch (err) {
     return sendErrorResponse(res, err, "Failed to update profile", 500);
   }
@@ -2096,6 +2120,13 @@ export const archiveUser = async (req, res) => {
       user,
     });
 
+    emitUserProfileUpdated({
+      userId: normalizeId(user._id || user.id),
+      organizationId: callerOrgId,
+      reason: "user-archived",
+      user: { _id: normalizeId(user._id || user.id), isArchived: true },
+    });
+
     return res.status(200).json({
       success: true,
       message: "User archived successfully",
@@ -2195,6 +2226,13 @@ export const unarchiveUser = async (req, res) => {
     await auditUserRestored({
       req,
       user,
+    });
+
+    emitUserProfileUpdated({
+      userId: normalizeId(user._id || user.id),
+      organizationId: callerOrgId,
+      reason: "user-unarchived",
+      user: { _id: normalizeId(user._id || user.id), isArchived: false },
     });
 
     return res.status(200).json({
@@ -2499,6 +2537,20 @@ export const registerUserDevice = async (req, res) => {
 
     await user.save();
 
+    const rooms = buildRoomTargets({
+      userId: callerUserId,
+      organizationId: callerOrgId,
+    });
+    if (rooms.length > 0) {
+      getIO()?.to(rooms).emit("tracking:status", {
+        userId: callerUserId,
+        organizationId: callerOrgId,
+        deviceId,
+        isOnline: true,
+        isTracking: Boolean(existingDevice?.isTracking),
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: existingDevice
@@ -2587,7 +2639,9 @@ export const logoutUserDevice = async (req, res) => {
     }
 
     // Execute state mutation: mark device offline & revoke refresh tokens
+    const wasTracking = device.isTracking === true;
     device.isOnline = false;
+    device.isTracking = false;
     device.lastSync = new Date();
 
     // Revoke refresh token for this device
@@ -2606,11 +2660,32 @@ export const logoutUserDevice = async (req, res) => {
         });
         await prisma.userDevice.updateMany({
           where: { userId: targetUserId, deviceId },
-          data: { isOnline: false, lastSync: new Date() },
+          data: { isOnline: false, isTracking: false, lastSync: new Date() },
         });
       } catch (dbErr) {
         console.error("Device logout postgres sync error:", dbErr.message);
       }
+    }
+
+    const deviceLogoutRooms = buildRoomTargets({
+      userId: targetUserId,
+      organizationId: callerOrgId,
+    });
+    if (deviceLogoutRooms.length > 0) {
+      getIO()?.to(deviceLogoutRooms).emit("tracking:status", {
+        userId: normalizeId(targetUserId),
+        organizationId: callerOrgId,
+        deviceId,
+        isOnline: false,
+        isTracking: false,
+      });
+    }
+    if (wasTracking) {
+      emitSessionUpdated({
+        userId: targetUserId,
+        organizationId: callerOrgId,
+        type: "device-signed-out",
+      });
     }
 
     return res.status(200).json({
@@ -2706,6 +2781,25 @@ export const updateUserDeviceTracking = async (req, res) => {
     device.lastSync = new Date();
 
     await user.save();
+
+    const deviceRooms = buildRoomTargets({
+      userId: callerUserId,
+      organizationId: callerOrgId,
+    });
+    if (deviceRooms.length > 0) {
+      getIO()?.to(deviceRooms).emit("tracking:status", {
+        userId: callerUserId,
+        organizationId: callerOrgId,
+        deviceId,
+        isOnline: device.isOnline !== false,
+        isTracking: device.isTracking,
+      });
+    }
+    emitSessionUpdated({
+      userId: callerUserId,
+      organizationId: callerOrgId,
+      type: device.isTracking ? "device-tracking-started" : "device-tracking-stopped",
+    });
 
     return res.json({
       success: true,

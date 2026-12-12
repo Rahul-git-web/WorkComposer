@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { CheckSquare, Coffee, Activity, ListTodo } from "lucide-react";
 import API from "@/api";
 import { useTimer } from "@/context/TimerContext";
+import { useDashboard } from "@/context/DashboardContext";
 import socket from "@/socket/socket";
 import type { EffectiveTheme } from "./ThemeSelector";
 
@@ -20,7 +21,9 @@ export default function TodaySummaryCard({ effectiveTheme = "dark" }: Props) {
         activityPercent: 0,
     });
 
-    const { isTracking, lastStartedAt, lastStoppedAt } = useTimer();
+    const { isTracking, isOnBreak, lastStartedAt, lastStoppedAt } = useTimer();
+    const { user } = useDashboard();
+    const currentUserId = user?._id || user?.id ? String(user?._id || user?.id) : "";
     const isMountedRef = useRef(true);
     const requestCountRef = useRef(0);
     const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -69,32 +72,43 @@ export default function TodaySummaryCard({ effectiveTheme = "dark" }: Props) {
         debouncedFetchSummary();
     }, [lastStartedAt, lastStoppedAt, debouncedFetchSummary]);
 
-    // 60-second heartbeat active only while tracking
+    // 60-second heartbeat active while tracking or on break
     useEffect(() => {
-        if (!isTracking) return;
+        if (!isTracking && !isOnBreak) return;
         const interval = setInterval(() => {
             fetchSummary();
         }, 60000);
         return () => clearInterval(interval);
-    }, [isTracking, fetchSummary]);
+    }, [isTracking, isOnBreak, fetchSummary]);
 
     // Socket invalidation and reconnect
     useEffect(() => {
-        const handleUpdate = () => {
+        const handleUpdate = (payload?: any) => {
+            if (
+                payload?.userId &&
+                currentUserId &&
+                String(payload.userId) !== currentUserId
+            ) {
+                return;
+            }
+            debouncedFetchSummary();
+        };
+
+        const handleReconnect = () => {
             debouncedFetchSummary();
         };
 
         socket.on("session:updated", handleUpdate);
-        socket.on("connect", handleUpdate);
+        socket.on("connect", handleReconnect);
 
         return () => {
             socket.off("session:updated", handleUpdate);
-            socket.off("connect", handleUpdate);
+            socket.off("connect", handleReconnect);
             if (debounceTimerRef.current) {
                 clearTimeout(debounceTimerRef.current);
             }
         };
-    }, [debouncedFetchSummary]);
+    }, [currentUserId, debouncedFetchSummary]);
 
     const formatDuration = (seconds: number) => {
         const total = Math.max(0, Math.floor(seconds));

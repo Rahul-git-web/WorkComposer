@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useTimer } from "@/context/TimerContext";
+import { useDashboard } from "@/context/DashboardContext";
+import { useAppTimezone } from "@/hooks/useAppTimezone";
 import API from "@/api";
 import socket from "@/socket/socket";
 import type { EffectiveTheme } from "./ThemeSelector";
@@ -17,34 +19,81 @@ interface DailyRecord {
 }
 
 export default function StatsRow({ effectiveTheme = "dark" }: Props) {
-    const { stats, isTracking, lastStartedAt, lastStoppedAt } = useTimer();
+    const userTimezone = useAppTimezone();
+    const { user } = useDashboard();
+    const currentUserId = user?._id || user?.id ? String(user?._id || user?.id) : "";
+    const { stats, isTracking, isOnBreak, lastStartedAt, lastStoppedAt } = useTimer();
     const [chartData, setChartData] = useState<DailyRecord[]>([]);
 
+    const loadChartData = useCallback(async () => {
+        try {
+            const { data } = await API.get("/sessions/last-30-days-chart", {
+                params: { timezone: userTimezone },
+            });
+            return Array.isArray(data) ? data : null;
+        } catch {
+            // Silently fallback to timerContext stats
+            return null;
+        }
+    }, [userTimezone]);
+
     useEffect(() => {
-        let mounted = true;
-        const loadChartData = async () => {
-            try {
-                const { data } = await API.get("/sessions/last-30-days-chart");
-                if (mounted && Array.isArray(data)) {
+        let active = true;
+        loadChartData().then((data) => {
+            if (active && data) {
+                setChartData(data);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [loadChartData, lastStartedAt, lastStoppedAt]);
+
+    useEffect(() => {
+        if (!isTracking && !isOnBreak) return;
+        let active = true;
+        const interval = setInterval(() => {
+            loadChartData().then((data) => {
+                if (active && data) {
                     setChartData(data);
                 }
-            } catch (err) {
-                // Silently fallback to timerContext stats
-            }
+            });
+        }, 60000);
+        return () => {
+            active = false;
+            clearInterval(interval);
+        };
+    }, [isTracking, isOnBreak, loadChartData]);
+
+    useEffect(() => {
+        let active = true;
+        const refreshFromEvent = () => {
+            loadChartData().then((data) => {
+                if (active && data) {
+                    setChartData(data);
+                }
+            });
         };
 
-        loadChartData();
-
-        const handleUpdate = () => {
-            loadChartData();
+        const handleUpdate = (payload?: any) => {
+            if (
+                payload?.userId &&
+                currentUserId &&
+                String(payload.userId) !== currentUserId
+            ) {
+                return;
+            }
+            refreshFromEvent();
         };
 
         socket.on("session:updated", handleUpdate);
+        socket.on("connect", refreshFromEvent);
         return () => {
-            mounted = false;
+            active = false;
             socket.off("session:updated", handleUpdate);
+            socket.off("connect", refreshFromEvent);
         };
-    }, [lastStartedAt, lastStoppedAt]);
+    }, [currentUserId, loadChartData]);
 
     // Calculate rolling 7-day, rolling 30-day, and active-day average
     const calculatedMetrics = useMemo(() => {

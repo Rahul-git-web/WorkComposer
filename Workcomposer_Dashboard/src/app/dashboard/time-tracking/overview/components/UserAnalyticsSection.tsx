@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Clock3 } from "lucide-react";
 import TopAppsPreview from "./TopAppsPreview";
 import ActivityPreview from "./ActivityPreview";
@@ -9,6 +9,7 @@ import { useDashboard } from "@/context/DashboardContext";
 import { useAppTimezone } from "@/hooks/useAppTimezone";
 import { formatDateForApi } from "@/utils/appTimezone";
 import API from "@/api";
+import socket from "@/socket/socket";
 import WorkComposerLoader from "@/components/loading/WorkComposerLoader";
 
 type Props = {
@@ -81,6 +82,7 @@ export default function UserAnalyticsSection({
     const [loading, setLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
+    const initialScopeKeyRef = useRef("");
 
     const [analyticsData, setAnalyticsData] = useState<{
         screenshots: any[];
@@ -110,7 +112,12 @@ export default function UserAnalyticsSection({
 
     useEffect(() => {
         let isCancelled = false;
-        setLoading(true);
+        const scopeKey = `${userId}|${date}|${endDateStr}|${timezone}`;
+        const isNewScope = initialScopeKeyRef.current !== scopeKey;
+        if (isNewScope) {
+            initialScopeKeyRef.current = scopeKey;
+            setLoading(true);
+        }
         setHasError(false);
 
         const fetchAll = async () => {
@@ -343,9 +350,55 @@ export default function UserAnalyticsSection({
         };
     }, [userId, date, endDateStr, isMultiDay, timezone, canViewScreenshots, reloadKey]);
 
+    useEffect(() => {
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+        const targetUid = userId ? String(userId) : "";
+
+        const scheduleReload = () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                setReloadKey((k) => k + 1);
+            }, 500);
+        };
+
+        const handleUserScopedEvent = (payload?: any) => {
+            const eventUid = payload?.userId ? String(payload.userId) : "";
+            if (eventUid && targetUid && eventUid !== targetUid) {
+                return;
+            }
+            scheduleReload();
+        };
+
+        const handleVisibility = () => {
+            if (document.visibilityState === "visible") {
+                scheduleReload();
+            }
+        };
+
+        socket.on("tracking:started", handleUserScopedEvent);
+        socket.on("tracking:stopped", handleUserScopedEvent);
+        socket.on("tracking:status", handleUserScopedEvent);
+        socket.on("session:updated", handleUserScopedEvent);
+        socket.on("connect", scheduleReload);
+        window.addEventListener("focus", scheduleReload);
+        document.addEventListener("visibilitychange", handleVisibility);
+
+        return () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            socket.off("tracking:started", handleUserScopedEvent);
+            socket.off("tracking:stopped", handleUserScopedEvent);
+            socket.off("tracking:status", handleUserScopedEvent);
+            socket.off("session:updated", handleUserScopedEvent);
+            socket.off("connect", scheduleReload);
+            window.removeEventListener("focus", scheduleReload);
+            document.removeEventListener("visibilitychange", handleVisibility);
+        };
+    }, [userId]);
+
     const hasWork = hasWorkTimeRecorded(workTime);
     const hasBreak = hasWorkTimeRecorded(breakTime);
-    const isCurrentlyTracking = isTracking || status === "Tracking running";
+    const isCurrentlyTracking =
+        isTracking || status === "Tracking running" || status === "Working";
 
     const hasScreenshots = (analyticsData.screenshots?.length || 0) > 0;
     const hasApps = (analyticsData.apps?.length || 0) > 0;

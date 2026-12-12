@@ -11,7 +11,7 @@ import SettingsPage from "../desktop-components/pages/SettingsPage";
 import { TimerProvider } from "@/context/TimerContext";
 import { ProjectProvider } from "@/context/ProjectContext";
 import { DesktopProvider, useDesktop } from "@/context/DesktopContext";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import API from "@/api";
 import DashboardContext from "@/context/DashboardContext";
 import InboxPage from "../desktop-components/pages/InboxPage";
@@ -135,8 +135,15 @@ function DesktopLayout() {
 export default function DesktopPage() {
 
     const [user, setUser] = useState<any>(null);
+    const userIdRef = useRef<string>("");
+    const lastFocusSyncRef = useRef<number>(0);
 
-    const refreshUser = async () => {
+    useEffect(() => {
+        const uid = user?._id || user?.id;
+        userIdRef.current = uid ? String(uid) : "";
+    }, [user]);
+
+    const refreshUser = useCallback(async () => {
         try {
             const res = await API.get("/auth/me");
             setUser(res.data);
@@ -144,13 +151,13 @@ export default function DesktopPage() {
             const organizationId =
                 res.data.organization?._id || res.data.organization;
 
-            if (organizationId) {
+            if (organizationId && socket.connected) {
                 socket.emit("joinOrganization", organizationId);
             }
         } catch (err) {
             console.error(err);
         }
-    };
+    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -162,17 +169,62 @@ export default function DesktopPage() {
                 const organizationId =
                     res.data.organization?._id || res.data.organization;
 
-                if (organizationId) {
+                if (organizationId && socket.connected) {
                     socket.emit("joinOrganization", organizationId);
                 }
             })
             .catch((err) => {
                 console.error(err);
             });
+
+        const handleOrgOrRoleSync = () => {
+            refreshUser();
+        };
+
+        const handleUserProfileSync = (payload?: any) => {
+            const targetId = payload?.userId ? String(payload.userId) : "";
+            if (targetId && userIdRef.current && targetId !== userIdRef.current) {
+                return;
+            }
+            refreshUser();
+        };
+
+        const handleReconnectSync = () => {
+            refreshUser();
+        };
+
+        const handleFocusSync = () => {
+            const now = Date.now();
+            if (now - lastFocusSyncRef.current < 1500) return;
+            lastFocusSyncRef.current = now;
+            refreshUser();
+        };
+
+        const handleVisibilitySync = () => {
+            if (document.visibilityState === "visible") {
+                handleFocusSync();
+            }
+        };
+
+        socket.on("organization-updated", handleOrgOrRoleSync);
+        socket.on("roles-updated", handleOrgOrRoleSync);
+        socket.on("profile-updated", handleUserProfileSync);
+        socket.on("user:updated", handleUserProfileSync);
+        socket.on("connect", handleReconnectSync);
+        window.addEventListener("focus", handleFocusSync);
+        document.addEventListener("visibilitychange", handleVisibilitySync);
+
         return () => {
             mounted = false;
+            socket.off("organization-updated", handleOrgOrRoleSync);
+            socket.off("roles-updated", handleOrgOrRoleSync);
+            socket.off("profile-updated", handleUserProfileSync);
+            socket.off("user:updated", handleUserProfileSync);
+            socket.off("connect", handleReconnectSync);
+            window.removeEventListener("focus", handleFocusSync);
+            document.removeEventListener("visibilitychange", handleVisibilitySync);
         };
-    }, []);
+    }, [refreshUser]);
 
     useEffect(() => {
         document.body.style.overflow = "auto";

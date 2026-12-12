@@ -163,7 +163,9 @@ export default function UserProfileModal({
 
   if (!mounted || !open) return null;
 
-  const isTracking = user?.trackingStatus === "Tracking";
+  const isTracking =
+    user?.trackingStatus === "Working" || user?.trackingStatus === "Tracking";
+  const isOnBreak = !isTracking && user?.trackingStatus === "On Break";
   const managerNames =
     Array.isArray(user?.managers) && user.managers.length > 0
       ? user.managers
@@ -248,7 +250,11 @@ export default function UserProfileModal({
                     <span
                       title={user.trackingStatus}
                       className={`absolute bottom-0.5 right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-white dark:border-[#0F172A] ${
-                        isTracking ? "bg-emerald-500" : "bg-rose-500"
+                        isTracking
+                          ? "bg-emerald-500"
+                          : isOnBreak
+                            ? "bg-amber-500"
+                            : "bg-rose-500"
                       }`}
                     >
                       {isTracking ? (
@@ -280,12 +286,18 @@ export default function UserProfileModal({
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
                         isTracking
                           ? "border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                          : "border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300"
+                          : isOnBreak
+                            ? "border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                            : "border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300"
                       }`}
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          isTracking ? "bg-emerald-500" : "bg-rose-500"
+                          isTracking
+                            ? "bg-emerald-500"
+                            : isOnBreak
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
                         }`}
                       />
                       <span>{user.trackingStatus}</span>

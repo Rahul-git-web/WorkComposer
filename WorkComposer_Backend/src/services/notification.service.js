@@ -382,9 +382,10 @@ export const createNotification = async ({
     });
 
     const io = getIO();
+    const normalizedRecipientId = normalizeId(recipientId);
 
-    if (io) {
-      io.to(`user:${recipientId}`).emit("notification:new", notification);
+    if (io && normalizedRecipientId) {
+      io.to(`user:${normalizedRecipientId}`).emit("notification:new", notification);
     }
 
     return notification;

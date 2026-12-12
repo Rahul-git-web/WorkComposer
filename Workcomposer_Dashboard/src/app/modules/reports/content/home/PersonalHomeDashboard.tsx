@@ -171,30 +171,63 @@ export default function PersonalHomeDashboard() {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  // Socket event listener with debounce for real-time invalidation without 1-second polling
+  // Socket event listener with debounce + reconnect/focus sync (scoped to current user)
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const currentUserId = user?._id || user?.id ? String(user._id || user?.id) : "";
 
   useEffect(() => {
-    const handleRemoteSessionUpdate = () => {
+    const scheduleRefresh = () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
       debounceTimerRef.current = setTimeout(() => {
         fetchDashboardData();
-      }, 1000);
+      }, 600);
     };
 
-    socket.on("session:updated", handleRemoteSessionUpdate);
-    socket.on("time-tracked", handleRemoteSessionUpdate);
+    const handleUserScopedEvent = (payload?: any) => {
+      const targetUserId = payload?.userId ? String(payload.userId) : "";
+      if (targetUserId && currentUserId && targetUserId !== currentUserId) {
+        return;
+      }
+      scheduleRefresh();
+    };
+
+    const handleReconnectOrFocus = () => {
+      scheduleRefresh();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        scheduleRefresh();
+      }
+    };
+
+    socket.on("timerStarted", handleUserScopedEvent);
+    socket.on("timerStopped", handleUserScopedEvent);
+    socket.on("tracking:started", handleUserScopedEvent);
+    socket.on("tracking:stopped", handleUserScopedEvent);
+    socket.on("tracking:status", handleUserScopedEvent);
+    socket.on("session:updated", handleUserScopedEvent);
+    socket.on("connect", handleReconnectOrFocus);
+    window.addEventListener("focus", handleReconnectOrFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
-      socket.off("session:updated", handleRemoteSessionUpdate);
-      socket.off("time-tracked", handleRemoteSessionUpdate);
+      socket.off("timerStarted", handleUserScopedEvent);
+      socket.off("timerStopped", handleUserScopedEvent);
+      socket.off("tracking:started", handleUserScopedEvent);
+      socket.off("tracking:stopped", handleUserScopedEvent);
+      socket.off("tracking:status", handleUserScopedEvent);
+      socket.off("session:updated", handleUserScopedEvent);
+      socket.off("connect", handleReconnectOrFocus);
+      window.removeEventListener("focus", handleReconnectOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [fetchDashboardData]);
+  }, [currentUserId, fetchDashboardData]);
 
   // Manual refresh handler
   const handleManualRefresh = async () => {

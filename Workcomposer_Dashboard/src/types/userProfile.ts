@@ -8,7 +8,7 @@ export type UserProfileData = {
     role: string;
     manager?: string;
     managers?: string[];
-    trackingStatus: "Tracking" | "Not tracking";
+    trackingStatus: "Working" | "On Break" | "Tracking" | "Not tracking";
     timezone: string;
     lastSynced: string;
     appVersion: string;

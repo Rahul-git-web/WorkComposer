@@ -6,7 +6,8 @@ import cloudinary from "../config/cloudinary.js";
 import { getPrismaClient } from "../db/prisma.js";
 import { isPostgres } from "../db/index.js";
 import { isValidTimezone, BROWSER_TIMEZONE_SETTING } from "../utils/timezone.js";
-import { getIO } from "../socket/socket.js";
+import { getIO, emitUserProfileUpdated } from "../socket/socket.js";
+import { normalizeId } from "../security/effectiveAuthContext.js";
 import { auditPasswordChanged } from "../utils/auditService.js";
 
 export const updateProfile = async (req, res) => {
@@ -26,6 +27,20 @@ export const updateProfile = async (req, res) => {
     ).select("-password -refreshToken");
 
     res.status(200).json(user);
+
+    emitUserProfileUpdated({
+      userId: normalizeId(user?._id || req.user?._id || req.user?.id),
+      organizationId: normalizeId(
+        user?.organization?._id ||
+          user?.organizationId ||
+          user?.organization ||
+          req.user?.organization?._id ||
+          req.user?.organizationId ||
+          req.user?.organization,
+      ),
+      reason: "profile-updated",
+      user,
+    });
   } catch (error) {
     console.error(error);
 
@@ -161,6 +176,20 @@ export const updatePreferences = async (req, res) => {
       .select("-password -refreshToken");
 
     res.status(200).json(user);
+
+    emitUserProfileUpdated({
+      userId: normalizeId(user?._id || req.user?._id || req.user?.id),
+      organizationId: normalizeId(
+        user?.organization?._id ||
+          user?.organizationId ||
+          user?.organization ||
+          req.user?.organization?._id ||
+          req.user?.organizationId ||
+          req.user?.organization,
+      ),
+      reason: "profile-updated",
+      user,
+    });
   } catch (err) {
     console.error(err);
 
@@ -248,6 +277,23 @@ export const uploadAvatar = async (req, res) => {
       message: "Avatar updated successfully",
       avatar: result.secure_url,
     });
+
+    emitUserProfileUpdated({
+      userId: normalizeId(user._id || user.id),
+      organizationId: normalizeId(
+        user.organization?._id ||
+          user.organizationId ||
+          user.organization ||
+          req.user?.organization?._id ||
+          req.user?.organizationId ||
+          req.user?.organization,
+      ),
+      reason: "avatar-updated",
+      user: {
+        _id: normalizeId(user._id || user.id),
+        avatar: result.secure_url,
+      },
+    });
   } catch (err) {
     console.error("AVATAR UPLOAD ERROR:", err);
 
@@ -277,6 +323,23 @@ export const deleteAvatar = async (req, res) => {
     await user.save();
 
     await cleanupPreviousAvatarAsset(previousAvatar);
+
+    emitUserProfileUpdated({
+      userId: normalizeId(user._id || user.id),
+      organizationId: normalizeId(
+        user.organization?._id ||
+          user.organizationId ||
+          user.organization ||
+          req.user?.organization?._id ||
+          req.user?.organizationId ||
+          req.user?.organization,
+      ),
+      reason: "avatar-removed",
+      user: {
+        _id: normalizeId(user._id || user.id),
+        avatar: "",
+      },
+    });
 
     return res.status(200).json({
       message: "Avatar removed successfully",

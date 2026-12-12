@@ -1,4 +1,5 @@
 import { getIO } from "../socket/socket.js";
+import { normalizeId } from "../security/effectiveAuthContext.js";
 import resolveTrackingSettings from "../utils/resolveTrackingSettings.js";
 import { resolveUserTimezone } from "../utils/timezone.js";
 import {
@@ -51,11 +52,15 @@ export const updateTimeTrackingSettings = async (req, res) => {
       });
     }
 
-    const organizationId = req.user.organization._id || req.user.organization;
+    const organizationId = normalizeId(
+      req.user.organization?._id || req.user.organizationId || req.user.organization
+    );
 
-    getIO()
-      .to(`organization:${organizationId}`)
-      .emit("tracking-settings-updated", settings);
+    if (organizationId) {
+      getIO()
+        ?.to(`organization:${organizationId}`)
+        .emit("tracking-settings-updated", settings);
+    }
 
     await auditTrackingSettingsUpdated({
       req,

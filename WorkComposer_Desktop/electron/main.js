@@ -1860,13 +1860,16 @@ function stopTracking(options = {}) {
     internetCheckInterval = null;
   }
 
+  const stoppedBarPayload = {
+    duration: 0,
+    isTracking: false,
+    isOnBreak: stoppedForBreakMode,
+    status: stoppedForBreakMode ? "break" : "stopped",
+  };
+  lastTrackingBarState = stoppedBarPayload;
+
   if (trackingBar && !trackingBar.isDestroyed()) {
-    trackingBar.webContents.send("tracking-update", {
-      duration: 0,
-      isTracking: false,
-      isOnBreak: stoppedForBreakMode,
-      status: stoppedForBreakMode ? "break" : "stopped",
-    });
+    trackingBar.webContents.send("tracking-update", stoppedBarPayload);
 
     updateTrackingBarVisibility();
   }
@@ -2625,13 +2628,24 @@ function createAppMenu() {
         {
           label: "Start Tracking",
           click() {
-            startTracking();
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send("auto-start-tracking");
+            } else {
+              startTracking();
+            }
           },
         },
         {
           label: "Stop Tracking",
           click() {
-            stopTracking();
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send("auto-stop-tracking", {
+                reason: "menu-stop",
+                isBreak: false,
+              });
+            } else {
+              stopTracking();
+            }
           },
         },
         { type: "separator" },

@@ -41,11 +41,24 @@ export function mapUserToProfileData(
     const isTracking =
         typeof user.isTracking === "boolean"
             ? user.isTracking
-            : user.trackingStatus === "Tracking" || user.trackingStatus === "Tracking running"
-            ? true
-            : trackingStatus === "Tracking running" || trackingStatus === "Tracking"
-            ? true
-            : lastDevice?.isTracking === true;
+            : user.trackingStatus === "Working" ||
+                user.trackingStatus === "Tracking" ||
+                user.trackingStatus === "Tracking running"
+              ? true
+              : trackingStatus === "Working" ||
+                  trackingStatus === "Tracking running" ||
+                  trackingStatus === "Tracking"
+                ? true
+                : lastDevice?.isTracking === true;
+
+    const isOnBreak =
+        !isTracking &&
+        Boolean(
+            user.isOnBreak ||
+                user.breakStartTime ||
+                user.trackingStatus === "On Break" ||
+                trackingStatus === "On Break"
+        );
 
     // Name construction precedence:
     // 1. Valid non-empty firstName + lastName
@@ -157,7 +170,11 @@ export function mapUserToProfileData(
             : "User",
         manager: resolvedManager,
         managers: resolvedManagers,
-        trackingStatus: isTracking ? "Tracking" : "Not tracking",
+        trackingStatus: isTracking
+            ? "Working"
+            : isOnBreak
+              ? "On Break"
+              : "Not tracking",
         timezone: resolvedTimezone,
         lastSynced: resolvedLastSynced,
         appVersion: user.appVersion || lastDevice?.appVersion || "Unknown",

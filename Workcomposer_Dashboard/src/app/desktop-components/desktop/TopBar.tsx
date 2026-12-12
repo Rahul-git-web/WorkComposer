@@ -27,6 +27,7 @@ export default function TopBar() {
   const {
     timer,
     isTracking,
+    isOnBreak,
     start,
     stop,
     finishDay,
@@ -446,8 +447,41 @@ export default function TopBar() {
         </div>
 
         {/* ===================================================
-          START / STOP
+          STATUS + START / STOP
       ==================================================== */}
+        <span
+          className={`
+          hidden
+          sm:inline-flex
+          items-center
+          gap-1.5
+          shrink-0
+          px-2.5
+          py-1.5
+          rounded-lg
+          text-xs
+          font-semibold
+          border
+          whitespace-nowrap
+          ${isTracking
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
+              : isOnBreak
+                ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
+                : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+            }
+        `}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${isTracking
+              ? "bg-emerald-500 animate-pulse"
+              : isOnBreak
+                ? "bg-amber-500"
+                : "bg-slate-400"
+              }`}
+          />
+          {isTracking ? "Working" : isOnBreak ? "On Break" : "Not tracking"}
+        </span>
+
         <button
           onClick={() => {
             const uid = user?._id || user?.id;
