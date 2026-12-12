@@ -205,12 +205,11 @@ export default function ScreenshotDetailsModal({
             <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" />
             <div
                 onClick={onClose}
-                className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+                className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain"
             >
                 <div
                     onClick={(e) => e.stopPropagation()}
-                    style={{ maxHeight: "96vh" }}
-                    className="wc-details-shell w-full max-w-5xl flex flex-col transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
+                    className="wc-details-shell my-auto w-full max-w-5xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col transform overflow-hidden rounded-xl bg-white dark:bg-[#0F172A] border border-gray-200 dark:border-[#22324D] shadow-2xl transition-all"
                 >
                     {/* Header */}
                     <div className="shrink-0 bg-gray-50 dark:bg-[#1E293B] border-b border-gray-200 dark:border-[#22324D] px-4 py-2.5 flex justify-between items-center">
@@ -246,9 +245,9 @@ export default function ScreenshotDetailsModal({
                     </div>
 
                     {/* Split Content */}
-                    <div className="flex flex-col md:flex-row min-h-0 flex-1 overflow-hidden">
+                    <div className="wc-details-split flex flex-col md:flex-row md:items-stretch min-h-0 flex-1 overflow-y-auto md:overflow-hidden overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.45)_transparent] dark:[scrollbar-color:rgba(71,85,105,0.65)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700/80">
                         {/* Image & Navigation Column */}
-                        <div className="wc-details-media-pane md:w-2/3 flex flex-col min-h-0 bg-gray-100 dark:bg-slate-900 border-b border-gray-200 dark:border-[#22324D]">
+                        <div className="wc-details-media-pane shrink-0 md:shrink md:w-2/3 flex flex-col min-h-0 bg-gray-100 dark:bg-slate-900">
                             <div className="relative flex-1 min-h-0 overflow-hidden flex items-center justify-center bg-gray-100 dark:bg-slate-900">
                                 <div
                                     className="wc-details-zoom-viewport w-full h-full flex items-center justify-center overflow-hidden cursor-zoom-in"
@@ -332,7 +331,8 @@ export default function ScreenshotDetailsModal({
                         </div>
 
                         {/* Metadata Sidebar */}
-                        <div className="md:w-1/3 p-4 bg-white dark:bg-[#0F172A] overflow-y-auto">
+                        <div className="wc-details-sidebar md:w-1/3 md:relative md:min-h-0 bg-white dark:bg-[#0F172A] border-t md:border-t-0 md:border-l border-gray-200 dark:border-[#22324D]">
+                            <div className="wc-details-sidebar-scroll md:absolute md:inset-0 p-4 md:overflow-y-auto md:overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.45)_transparent] dark:[scrollbar-color:rgba(71,85,105,0.65)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700/80">
                             <div className="mb-3 pb-3 border-b border-gray-200 dark:border-[#22324D]">
                                 <div className="flex items-center mb-1">
                                     <HiOutlineCalendar className="h-4 w-4 text-gray-500 dark:text-slate-400 mr-1.5 shrink-0" />
@@ -447,7 +447,7 @@ export default function ScreenshotDetailsModal({
                                         </span>
                                     </div>
 
-                                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                                    <div className="space-y-1.5">
                                         {otherApps.map((app, index) => {
                                             const durationLabel = formatOtherAppDuration(app.durationSeconds);
                                             const scopedTitle =
@@ -499,30 +499,100 @@ export default function ScreenshotDetailsModal({
                                     </div>
                                 </div>
                             )}
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
             <style jsx global>{`
-                .wc-details-shell {
-                    max-height: 96vh;
-                }
-
                 .wc-details-zoom-viewport,
                 .wc-details-image {
                     max-height: 75vh;
                 }
 
+                .wc-details-split {
+                    overflow-y: auto;
+                    overscroll-behavior: contain;
+                    scrollbar-width: thin;
+                    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+                }
+
+                .wc-details-media-pane {
+                    flex-shrink: 0;
+                }
+
+                .wc-details-sidebar {
+                    border-top: 1px solid #e5e7eb;
+                }
+
+                [data-theme="dark"] .wc-details-sidebar {
+                    border-top-color: #22324d;
+                }
+
+                .wc-details-sidebar-scroll {
+                    padding: 1rem;
+                    scrollbar-width: thin;
+                    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+                }
+
+                [data-theme="dark"] .wc-details-split,
+                [data-theme="dark"] .wc-details-sidebar-scroll {
+                    scrollbar-color: rgba(71, 85, 105, 0.65) transparent;
+                }
+
+                .wc-details-split::-webkit-scrollbar,
+                .wc-details-sidebar-scroll::-webkit-scrollbar {
+                    width: 6px;
+                }
+
+                .wc-details-split::-webkit-scrollbar-track,
+                .wc-details-sidebar-scroll::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+
+                .wc-details-split::-webkit-scrollbar-thumb,
+                .wc-details-sidebar-scroll::-webkit-scrollbar-thumb {
+                    border-radius: 9999px;
+                    background-color: rgba(209, 213, 219, 0.85);
+                }
+
+                [data-theme="dark"] .wc-details-split::-webkit-scrollbar-thumb,
+                [data-theme="dark"] .wc-details-sidebar-scroll::-webkit-scrollbar-thumb {
+                    background-color: rgba(51, 65, 85, 0.85);
+                }
+
                 @media (min-width: 768px) {
+                    .wc-details-split {
+                        align-items: stretch;
+                        overflow: hidden;
+                    }
+
                     .wc-details-media-pane {
-                        border-bottom-width: 0;
-                        border-right-width: 1px;
-                        border-right-style: solid;
+                        flex-shrink: 1;
                     }
 
                     .wc-details-zoom-viewport {
                         max-height: 100%;
+                    }
+
+                    .wc-details-sidebar {
+                        position: relative;
+                        min-height: 0;
+                        border-top-width: 0;
+                        border-left: 1px solid #e5e7eb;
+                    }
+
+                    [data-theme="dark"] .wc-details-sidebar {
+                        border-left-color: #22324d;
+                    }
+
+                    .wc-details-sidebar-scroll {
+                        position: absolute;
+                        inset: 0;
+                        padding: 1rem;
+                        overflow-y: auto;
+                        overscroll-behavior: contain;
                     }
                 }
             `}</style>
