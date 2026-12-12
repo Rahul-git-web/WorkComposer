@@ -68,10 +68,34 @@ export default function TodayChart({
         return `${m}m`;
     };
 
-    const maxValue = Math.max(
-        ...data.map((d: any) => (Number(d.work) || 0) + (Number(d.break) || 0)),
-        1
+    const rawMaxMinutes = Math.max(
+        0,
+        ...data.map((d: any) =>
+            Math.round(((Number(d.work) || 0) + (Number(d.break) || 0)) * 60)
+        )
     );
+    const domainMaxMinutes = rawMaxMinutes + 6;
+    const domainMaxHours = domainMaxMinutes / 60;
+    const stepMinutes =
+        domainMaxMinutes <= 12
+            ? 2
+            : domainMaxMinutes <= 30
+                ? 5
+                : domainMaxMinutes <= 50
+                    ? 10
+                    : domainMaxMinutes <= 90
+                        ? 15
+                        : domainMaxMinutes <= 180
+                            ? 30
+                            : 60;
+    const yAxisTickMinutes: number[] = [0];
+    for (let m = stepMinutes; m < domainMaxMinutes; m += stepMinutes) {
+        if (domainMaxMinutes - m >= stepMinutes * 0.45) {
+            yAxisTickMinutes.push(m);
+        }
+    }
+    yAxisTickMinutes.push(domainMaxMinutes);
+    const yAxisTicks = yAxisTickMinutes.map((m) => m / 60);
 
     const isDark = effectiveTheme === "dark";
 
@@ -145,7 +169,8 @@ export default function TodayChart({
                         />
 
                         <YAxis
-                            domain={[0, Math.ceil(maxValue * 1.1)]}
+                            domain={[0, domainMaxHours]}
+                            ticks={yAxisTicks}
                             tickFormatter={formatYAxis}
                             tick={{
                                 fill: isDark ? "#64748B" : "#94A3B8",
@@ -153,7 +178,7 @@ export default function TodayChart({
                             }}
                             axisLine={false}
                             tickLine={false}
-                            width={38}
+                            width={44}
                         />
 
                         <Tooltip
