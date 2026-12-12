@@ -3,6 +3,7 @@ import { uploadAvatar as uploadAvatarMiddleware } from "../middleware/avatarUplo
 import { protect } from "../middleware/auth.middleware.js";
 import {
   changePassword,
+  deleteAvatar,
   getThemePreference,
   updatePreferences,
   updateProfile,
@@ -28,5 +29,7 @@ router.post(
   uploadAvatarMiddleware.single("avatar"),
   uploadAvatar
 );
+
+router.delete("/avatar", protect, deleteAvatar);
 
 export default router;

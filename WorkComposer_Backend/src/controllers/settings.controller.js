@@ -170,6 +170,37 @@ export const updatePreferences = async (req, res) => {
   }
 };
 
+async function cleanupPreviousAvatarAsset(avatarValue) {
+  if (!avatarValue || typeof avatarValue !== "string") return;
+  const trimmed = avatarValue.trim();
+  if (!trimmed) return;
+
+  try {
+    if (trimmed.includes("cloudinary.com") && trimmed.includes("workcomposer/avatars/")) {
+      const markerIdx = trimmed.indexOf("workcomposer/avatars/");
+      if (markerIdx !== -1) {
+        const afterMarker = trimmed.slice(markerIdx).split("?")[0];
+        const publicId = afterMarker.replace(/\.[^/.]+$/, "");
+        if (publicId) {
+          await cloudinary.uploader.destroy(publicId, { resource_type: "image" });
+        }
+      }
+      return;
+    }
+
+    if (trimmed.includes("uploads/avatars/")) {
+      const relPart = trimmed.slice(trimmed.indexOf("uploads/avatars/")).split("?")[0];
+      const avatarsDir = path.resolve(process.cwd(), "uploads", "avatars");
+      const filePath = path.resolve(process.cwd(), relPart);
+      if (filePath.startsWith(avatarsDir) && fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    }
+  } catch (cleanupErr) {
+    console.warn("AVATAR CLEANUP WARNING:", cleanupErr?.message || cleanupErr);
+  }
+}
+
 export const uploadAvatar = async (req, res) => {
   try {
     if (!req.file) {
@@ -191,6 +222,8 @@ export const uploadAvatar = async (req, res) => {
       });
     }
 
+    const previousAvatar = user.avatar || "";
+
     // Upload avatar to Cloudinary
     const result = await cloudinary.uploader.upload(req.file.path, {
       folder: "workcomposer/avatars",
@@ -207,6 +240,10 @@ export const uploadAvatar = async (req, res) => {
 
     await user.save();
 
+    if (previousAvatar && previousAvatar !== result.secure_url) {
+      await cleanupPreviousAvatarAsset(previousAvatar);
+    }
+
     res.status(200).json({
       message: "Avatar updated successfully",
       avatar: result.secure_url,
@@ -221,6 +258,35 @@ export const uploadAvatar = async (req, res) => {
 
     res.status(500).json({
       message: "Failed to upload avatar",
+    });
+  }
+};
+
+export const deleteAvatar = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    const previousAvatar = user.avatar || "";
+    user.avatar = "";
+    await user.save();
+
+    await cleanupPreviousAvatarAsset(previousAvatar);
+
+    return res.status(200).json({
+      message: "Avatar removed successfully",
+      avatar: "",
+    });
+  } catch (err) {
+    console.error("AVATAR DELETE ERROR:", err);
+
+    return res.status(500).json({
+      message: "Failed to remove avatar",
     });
   }
 };

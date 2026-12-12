@@ -10,6 +10,9 @@ import {
     Play,
     Square,
     ChevronRight,
+    Pencil,
+    Upload,
+    Trash2,
 } from 'lucide-react';
 import { MdRemoveRedEye } from "react-icons/md";
 import { MdCheckBoxOutlineBlank } from "react-icons/md";
@@ -26,6 +29,18 @@ import {
 } from "@/context/ThemeContext";
 import SettingsLoading from '@/components/settings/SettingsLoading';
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
+
+function getAvatarInitials(firstName?: string, lastName?: string, email?: string): string {
+    const first = (firstName || "").trim();
+    const last = (lastName || "").trim();
+    if (first && last) {
+        return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
+    }
+    if (first) return first.charAt(0).toUpperCase();
+    if (last) return last.charAt(0).toUpperCase();
+    const localPart = (email || "").trim().split("@")[0] || "";
+    return localPart ? localPart.charAt(0).toUpperCase() : "U";
+}
 
 export default function ProfilePage() {
 
@@ -76,7 +91,10 @@ export default function ProfilePage() {
     const [timezoneSearch, setTimezoneSearch] = useState("");
 
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const [avatarFile, setAvatarFile] = useState<File | null>(null);
+    const avatarMenuRef = useRef<HTMLDivElement>(null);
+    const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+    const [avatarBusy, setAvatarBusy] = useState<"uploading" | "deleting" | null>(null);
+    const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
     const { user, refreshUser } = useDashboard();
     const { effectiveTheme, timerBarTheme, setTimerBarTheme } = useTheme();
@@ -94,8 +112,7 @@ export default function ProfilePage() {
 
     const isProfileDirty =
         profile.firstName !== initialProfile.firstName ||
-        profile.lastName !== initialProfile.lastName ||
-        avatarFile !== null;
+        profile.lastName !== initialProfile.lastName;
 
     const isPasswordDirty = Boolean(
         passwordData.currentPassword ||
@@ -206,36 +223,10 @@ export default function ProfilePage() {
         e.preventDefault();
 
         try {
-            const { data } = await API.put("/settings/profile", {
+            await API.put("/settings/profile", {
                 firstName: profile.firstName,
                 lastName: profile.lastName,
             });
-
-            if (avatarFile) {
-                const formData = new FormData();
-
-                formData.append("avatar", avatarFile);
-
-                const { data: avatarData } = await API.post(
-                    "/settings/avatar",
-                    formData,
-                    {
-                        headers: {
-                            "Content-Type": "multipart/form-data",
-                        },
-                    }
-                );
-
-                if (profile.avatar.startsWith("blob:")) {
-                    URL.revokeObjectURL(profile.avatar);
-                }
-
-                setAvatarFile(null);
-            }
-
-            if (fileInputRef.current) {
-                fileInputRef.current.value = "";
-            }
 
             setInitialProfile({
                 firstName: profile.firstName,
@@ -310,25 +301,93 @@ export default function ProfilePage() {
         }
     };
 
-    const handleAvatarChange = (
+    const handleAvatarChange = async (
         e: React.ChangeEvent<HTMLInputElement>
     ) => {
         const file = e.target.files?.[0];
-
         if (!file) return;
 
-        if (profile.avatar.startsWith("blob:")) {
-            URL.revokeObjectURL(profile.avatar);
+        if (!file.type.startsWith("image/")) {
+            toast.error("Please select an image file.");
+            if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+            }
+            return;
         }
 
-        const previewUrl = URL.createObjectURL(file);
+        if (file.size > 5 * 1024 * 1024) {
+            toast.error("Profile picture must be 5 MB or smaller.");
+            if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+            }
+            return;
+        }
 
-        setAvatarFile(file);
+        setAvatarMenuOpen(false);
+        setAvatarBusy("uploading");
 
-        setProfile((prev) => ({
-            ...prev,
-            avatar: previewUrl,
-        }));
+        try {
+            const formData = new FormData();
+            formData.append("avatar", file);
+
+            const { data: avatarData } = await API.post(
+                "/settings/avatar",
+                formData,
+                {
+                    headers: {
+                        "Content-Type": "multipart/form-data",
+                    },
+                }
+            );
+
+            const nextAvatarUrl = typeof avatarData?.avatar === "string" ? avatarData.avatar : "";
+            setFailedAvatarUrl(null);
+            setProfile((prev) => ({
+                ...prev,
+                avatar: nextAvatarUrl,
+            }));
+
+            await refreshUser();
+            toast.success("Profile picture updated");
+        } catch (err: any) {
+            console.error("AVATAR UPLOAD ERROR:", err);
+            toast.error(
+                err.response?.data?.message ||
+                "Failed to update profile picture."
+            );
+        } finally {
+            setAvatarBusy(null);
+            if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+            }
+        }
+    };
+
+    const handleDeleteAvatar = async () => {
+        if (avatarBusy || !profile.avatar) return;
+
+        setAvatarMenuOpen(false);
+        setAvatarBusy("deleting");
+
+        try {
+            await API.delete("/settings/avatar");
+            setFailedAvatarUrl(null);
+            setProfile((prev) => ({
+                ...prev,
+                avatar: "",
+            }));
+
+            await refreshUser();
+            toast.success("Profile picture removed");
+        } catch (err: any) {
+            console.error("AVATAR DELETE ERROR:", err);
+            toast.error(
+                err.response?.data?.message ||
+                "Failed to remove profile picture."
+            );
+        } finally {
+            setAvatarBusy(null);
+        }
     };
 
     useEffect(() => {
@@ -346,15 +405,28 @@ export default function ProfilePage() {
             ) {
                 setTimezoneDropdownOpen(false);
             }
+
+            if (
+                avatarMenuRef.current &&
+                !avatarMenuRef.current.contains(e.target as Node)
+            ) {
+                setAvatarMenuOpen(false);
+            }
+        };
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setAvatarMenuOpen(false);
+            }
         };
 
         document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleKeyDown);
 
-        return () =>
-            document.removeEventListener(
-                "mousedown",
-                handleClickOutside
-            );
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
     }, []);
 
     const selectedTeam = teams.find(
@@ -378,13 +450,91 @@ export default function ProfilePage() {
                     <div className="my-2 min-h-[calc(100vh-250px)] rounded-lg bg-white dark:bg-[#0F172A] shadow-sm px-2 py-4 sm:px-4 border border-gray-200 dark:border-[#22324D] text-gray-900 dark:text-white transition-colors duration-200">
                         <div>
                             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">User Profile</h3>
-                            <div className="text-center mb-6">
-                                <img
-                                    onClick={() => fileInputRef.current?.click()}
-                                    src={profile.avatar || "/default-avatar.png"}
-                                    alt="Profile Picture"
-                                    className="w-14 h-14 rounded-full mx-auto cursor-pointer object-cover"
-                                />
+                            <div className="mb-6 flex flex-col items-center justify-center">
+                                <div className="relative inline-block" ref={avatarMenuRef}>
+                                    {profile.avatar && failedAvatarUrl !== profile.avatar ? (
+                                        <img
+                                            src={profile.avatar}
+                                            alt={`${profile.firstName} ${profile.lastName}`.trim() || "Profile Picture"}
+                                            onError={() => setFailedAvatarUrl(profile.avatar)}
+                                            className="h-20 w-20 rounded-full object-cover border-2 border-indigo-200 dark:border-indigo-500/40 shadow-sm"
+                                        />
+                                    ) : (
+                                        <div
+                                            aria-label="Profile initials"
+                                            className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-blue-600 text-2xl font-bold text-white border-2 border-indigo-300/60 dark:border-indigo-500/40 shadow-sm select-none"
+                                        >
+                                            {getAvatarInitials(
+                                                profile.firstName || user?.firstName,
+                                                profile.lastName || user?.lastName,
+                                                profile.email || user?.email
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {avatarBusy && (
+                                        <div
+                                            aria-hidden="true"
+                                            className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 backdrop-blur-[1px]"
+                                        >
+                                            <span className="h-5 w-5 animate-spin motion-reduce:animate-none rounded-full border-2 border-white border-t-transparent" />
+                                        </div>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        disabled={Boolean(avatarBusy)}
+                                        onClick={() => setAvatarMenuOpen((prev) => !prev)}
+                                        aria-label="Edit profile picture"
+                                        aria-expanded={avatarMenuOpen}
+                                        aria-haspopup="menu"
+                                        title="Edit profile picture"
+                                        className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#1E293B] text-gray-700 dark:text-slate-200 shadow-md transition-colors hover:bg-gray-50 dark:hover:bg-[#273549] hover:text-indigo-600 dark:hover:text-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60 cursor-pointer"
+                                    >
+                                        <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+
+                                    {avatarMenuOpen && (
+                                        <div
+                                            role="menu"
+                                            aria-label="Profile picture options"
+                                            className="absolute left-1/2 top-full z-30 mt-2.5 w-44 -translate-x-1/2 rounded-xl border border-gray-200 dark:border-[#22324D] bg-white dark:bg-[#1E293B] p-1.5 shadow-xl"
+                                        >
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                disabled={Boolean(avatarBusy)}
+                                                onClick={() => {
+                                                    setAvatarMenuOpen(false);
+                                                    fileInputRef.current?.click();
+                                                }}
+                                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-gray-700 dark:text-slate-200 transition-colors hover:bg-gray-100 dark:hover:bg-[#273549] hover:text-indigo-600 dark:hover:text-indigo-300 cursor-pointer"
+                                            >
+                                                <Upload className="h-3.5 w-3.5 shrink-0" />
+                                                <span>Change picture</span>
+                                            </button>
+
+                                            {Boolean(profile.avatar) && (
+                                                <button
+                                                    type="button"
+                                                    role="menuitem"
+                                                    disabled={Boolean(avatarBusy)}
+                                                    onClick={handleDeleteAvatar}
+                                                    className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>Delete picture</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {avatarBusy && (
+                                    <p className="mt-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                                        {avatarBusy === "uploading" ? "Uploading..." : "Removing..."}
+                                    </p>
+                                )}
 
                                 <input
                                     ref={fileInputRef}

@@ -88,7 +88,31 @@ const DashNavbar = ({ sidebarOpen = false, onOpenSidebar }) => {
     return () => document.removeEventListener("click", handleClickOutside);
   }, []);
 
-  const avatarLetter = user?.email?.charAt(0).toUpperCase() || "U";
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+
+  const getNavbarInitials = (currentUser) => {
+    const first = (currentUser?.firstName || "").trim();
+    const last = (currentUser?.lastName || "").trim();
+    if (first && last) {
+      return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
+    }
+    if (first) return first.charAt(0).toUpperCase();
+    if (last) return last.charAt(0).toUpperCase();
+
+    const nameParts = (currentUser?.name || "").trim().split(/\s+/).filter(Boolean);
+    if (nameParts.length >= 2) {
+      return `${nameParts[0].charAt(0)}${nameParts[nameParts.length - 1].charAt(0)}`.toUpperCase();
+    }
+    if (nameParts.length === 1) {
+      return nameParts[0].charAt(0).toUpperCase();
+    }
+
+    const localPart = (currentUser?.email || "").trim().split("@")[0] || "";
+    return localPart ? localPart.charAt(0).toUpperCase() : "U";
+  };
+
+  const avatarInitials = getNavbarInitials(user);
+  const showNavbarAvatar = Boolean(user?.avatar && failedAvatarUrl !== user.avatar);
 
   const handleTracking = () => {
     setShowDesktopDownloadModal(true);
@@ -347,15 +371,16 @@ const DashNavbar = ({ sidebarOpen = false, onOpenSidebar }) => {
               aria-expanded={profileOpen}
               className="flex h-9 min-w-[36px] items-center justify-center gap-1 sm:gap-2 rounded-lg px-0 min-[360px]:px-1 sm:px-1.5 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
-              {user?.avatar ? (
+              {showNavbarAvatar ? (
                 <img
                   src={user.avatar}
-                  alt={user.firstName || "User avatar"}
+                  alt={`${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "User avatar"}
+                  onError={() => setFailedAvatarUrl(user.avatar)}
                   className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-full object-cover"
                 />
               ) : (
-                <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-full bg-indigo-500 flex items-center justify-center text-white text-xs sm:text-sm font-bold">
-                  {avatarLetter}
+                <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-full bg-indigo-500 flex items-center justify-center text-white text-xs sm:text-sm font-bold select-none">
+                  {avatarInitials}
                 </div>
               )}
 
